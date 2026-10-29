@@ -3039,16 +3039,11 @@ dependencies = [
 name = "rugix-bundle"
 version = "0.1.0"
 dependencies = [
- "anyver",
- "aws-lc-rs",
  "byte-calc",
  "flume",
  "hashbrown 0.15.5",
- "hex",
- "pem-rfc7468 0.7.0",
  "rcgen",
  "reportify",
- "rugix-bundle-core",
  "rugix-chunker",
  "rugix-fs",
  "rugix-pki",
@@ -3062,30 +3057,6 @@ dependencies = [
  "toml 1.1.8+spec-1.1.0",
  "tracing",
  "xz2",
- "zeroize",
-]
-
-[[package]]
-name = "rugix-bundle-core"
-version = "0.1.0"
-dependencies = [
- "aws-lc-rs",
- "byte-calc",
- "hex",
- "pem-rfc7468 0.7.0",
- "rcgen",
- "reportify",
- "rugix-chunker",
- "rugix-pki",
- "serde",
- "si-crypto-hashes",
- "sidex",
- "sidex-build-rs",
- "thiserror 2.0.19",
- "toml 1.1.8+spec-1.1.0",
- "tracing",
- "xz2",
- "zeroize",
 ]
 
 [[package]]
@@ -3108,7 +3079,6 @@ dependencies = [
  "serde_yaml_ng",
  "si-crypto-hashes",
  "si-observability",
- "sidex",
  "tar",
  "tempfile",
  "toml 1.1.8+spec-1.1.0",
@@ -3163,7 +3133,6 @@ dependencies = [
  "reportify",
  "rugix-boot",
  "rugix-bundle",
- "rugix-bundle-core",
  "rugix-cli",
  "rugix-component-set",
  "rugix-disk",
