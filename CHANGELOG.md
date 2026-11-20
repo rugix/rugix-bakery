@@ -13,6 +13,9 @@
 - With Secure Boot keys, require a bootloader that identifies itself as
   systemd-boot 252 or later in `core/prepare-efi-esp`. Older releases ignore
   key enrollment.
+- Support external template repositories in `init`, both git repos and local
+  directories.
+- Replace the bundled `templates.toml` manifest with `rugix-templates.toml`.
 
 - `RUGIX_LOG_FORMAT=full` adds timestamps and span fields to log output.
   Colors follow the `NO_COLOR` and `CLICOLOR` conventions.
