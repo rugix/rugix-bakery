@@ -16,7 +16,9 @@
 
 - `RUGIX_LOG_FORMAT=full` adds timestamps and span fields to log output.
   Colors follow the `NO_COLOR` and `CLICOLOR` conventions.
-
+- Expose `core/image-populate-partitions` rule which populates partitions based
+  on a prepared image layout.
+ 
 ## Version 0.9.6
 
 - Add opt-in persistent rule cache directories through `uses-cache-dir` and
