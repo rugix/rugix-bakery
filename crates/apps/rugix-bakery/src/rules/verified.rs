@@ -22,6 +22,9 @@ const OUTPUTS: &str = "/run/rugix/bakery/work/outputs";
 /// Authenticated variables of one systemd-boot key set.
 const SECURE_BOOT_KEY_FILES: [&str; 3] = ["PK.auth", "KEK.auth", "db.auth"];
 
+/// First systemd-boot release supporting `secure-boot-enroll`. Older releases ignore it.
+const MIN_ENROLLING_SYSTEMD_BOOT: u32 = 252;
+
 /// Select exactly one installed kernel, avoiding a silently changing boot ABI.
 pub fn kernel() -> BakeryResult<()> {
     #[derive(Deserialize)]
@@ -159,8 +162,17 @@ pub fn efi_esp() -> BakeryResult<()> {
     fs::write(esp.join(".rugix/bootstrap"), "").whatever("unable to create bootstrap marker")?;
     let mut loader = format!("default rugix-a.efi\ntimeout {}\neditor no\n", p.timeout);
     if install_secure_boot_keys(&esp)? {
-        // `force` is the only mode in which the bundled systemd-boot 252 enrolls a key set
-        // without user interaction. It still enrolls only in Setup Mode and reboots afterwards.
+        let bootloader = fs::read(Path::new(INPUTS).join("bootloader"))
+            .whatever("unable to read signed bootloader")?;
+        match systemd_boot_version(&bootloader) {
+            Some(version) if version >= MIN_ENROLLING_SYSTEMD_BOOT => {}
+            Some(version) => bail!(
+                "Secure Boot key enrollment requires systemd-boot {MIN_ENROLLING_SYSTEMD_BOOT} or later, found {version}"
+            ),
+            None => bail!("unable to determine the systemd-boot version for Secure Boot key enrollment"),
+        }
+        // `force` is the only mode in which systemd-boot 252 enrolls a key set without user
+        // interaction. It still enrolls only in Setup Mode and reboots afterwards.
         loader.push_str("secure-boot-enroll force\n");
     }
     fs::write(esp.join("loader/loader.conf"), loader)
@@ -410,6 +422,23 @@ fn install_secure_boot_keys(esp: &Path) -> BakeryResult<bool> {
             .whatever("unable to install Secure Boot key")?;
     }
     Ok(true)
+}
+
+/// Read the major version from systemd-boot's embedded `LoaderInfo` string.
+fn systemd_boot_version(image: &[u8]) -> Option<u32> {
+    const MARKER: &[u8] = b"#### LoaderInfo: systemd-boot ";
+    let start = image
+        .windows(MARKER.len())
+        .position(|window| window == MARKER)?
+        + MARKER.len();
+    let digits = image[start..]
+        .iter()
+        .take_while(|byte| byte.is_ascii_digit())
+        .count();
+    std::str::from_utf8(&image[start..start + digits])
+        .ok()?
+        .parse()
+        .ok()
 }
 
 #[cfg(test)]

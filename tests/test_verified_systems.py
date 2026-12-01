@@ -24,8 +24,10 @@ from rugix_testkit.locks import exclusive_lock
 
 SYSTEM = "efi-verified"
 ENROLL_SYSTEM = "efi-verified-enroll"
+ENROLL_ROOTFS_SYSTEM = "efi-verified-enroll-rootfs"
 HSM_SYSTEM = "efi-verified-hsm"
 EFI_GLOBAL = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
+SYSTEMD_LOADER = "4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
 
 
 @pytest.fixture(scope="module")
@@ -241,16 +243,21 @@ def test_efi_verified_boot_rejects(
     start_qemu(config).wait_for_serial(message, timeout=180)
 
 
+@pytest.mark.parametrize("system", [ENROLL_SYSTEM, ENROLL_ROOTFS_SYSTEM])
 def test_efi_verified_enrolls_keys_in_setup_mode(
     bakery: BakeryBuilder,
     start_vm: Callable[[VMConfig], VMHandle],
     verified_keys: Path,
     tmp_path: Path,
+    system: str,
 ) -> None:
-    """Firmware in Setup Mode enrolls the image's keys and then enforces Secure Boot."""
-    image = bakery.bake_image(ENROLL_SYSTEM)
+    """Firmware in Setup Mode enrolls the image's keys and then enforces Secure Boot.
+
+    With executables from the root filesystem, the device runs the root's systemd-boot and stub.
+    """
+    image = bakery.bake_image(system)
     root_hash = (
-        (bakery.project_dir / "build" / ENROLL_SYSTEM / "root-hash").read_text().strip()
+        (bakery.project_dir / "build" / system / "root-hash").read_text().strip()
     )
     code, template = _ovmf_secure_boot()
     variables = tmp_path / "vars.fd"
@@ -262,6 +269,25 @@ def test_efi_verified_enrolls_keys_in_setup_mode(
         hide=True,
     )
     assert setup_mode.stdout.split()[-1] == "0"
+    for variable, executable in (
+        ("LoaderInfo", "systemd-bootx64.efi"),
+        ("StubInfo", "linuxx64.efi.stub"),
+    ):
+        version = _loader_variable(vm, variable)
+        assert version.startswith("systemd-"), version
+        embedded = vm.run(
+            [
+                "grep",
+                "--quiet",
+                "--text",
+                "--fixed-strings",
+                f"LoaderInfo: {version} ",
+                f"/usr/lib/systemd/boot/efi/{executable}",
+            ],
+            check=False,
+            hide=True,
+        )
+        assert embedded.ok == (system == ENROLL_ROOTFS_SYSTEM), version
 
 
 def test_rpi_verified_release(env_project: BakeryBuilder) -> None:
@@ -356,6 +382,24 @@ def _assert_verified(vm: VMHandle, root_hash: str, *, partition: int) -> None:
     assert table[11] == root_hash, table
     dependencies = vm.run(["dmsetup", "deps", "-o", "devname", "root"], hide=True)
     assert f"(vda{partition})" in dependencies.stdout
+
+
+def _loader_variable(vm: VMHandle, name: str) -> str:
+    """Read a UTF-16 string variable that systemd-boot or its stub sets during boot."""
+    dump = vm.run(
+        [
+            "od",
+            "-An",
+            "-v",
+            "-t",
+            "x1",
+            f"/sys/firmware/efi/efivars/{name}-{SYSTEMD_LOADER}",
+        ],
+        hide=True,
+    )
+    # The first four bytes hold the variable's attributes.
+    data = bytes.fromhex("".join(dump.stdout.split()))[4:]
+    return data.decode("utf-16-le").rstrip("\0")
 
 
 def _config(image: Path, firmware: tuple[Path, Path], *, disks: int = 1) -> VMConfig:

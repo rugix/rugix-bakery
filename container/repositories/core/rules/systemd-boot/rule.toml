@@ -1,8 +1,17 @@
-description = "Select the installed systemd-boot executable for an explicit architecture."
+description = "Select an unsigned systemd-boot executable from Rugix Bakery or a root filesystem."
 category = "Boot Artifacts"
 
+[inputs.rootfs]
+kind = "directory"
+description = "Root filesystem providing usr/lib/systemd/boot/efi. Used only if source is rootfs."
+default = { tree = {} }
+
 [parameters.architecture]
-description = "Target architecture: amd64 or arm64. Must match the installed EFI artifacts."
+description = "Target architecture: amd64 or arm64."
+
+[parameters.source]
+description = "Origin of the executable: bakery or rootfs."
+default = "bakery"
 
 [execution]
 type = "run"

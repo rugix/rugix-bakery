@@ -1,0 +1,4 @@
+# The verified test system with systemd's unsigned EFI executables in its root.
+parent = "efi-verified"
+
+recipes = ["core/pkg-update", "systemd-boot-efi"]

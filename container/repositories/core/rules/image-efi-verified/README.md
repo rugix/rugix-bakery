@@ -109,6 +109,31 @@ parameters.panic-timeout = 30
 parameters.boot-timeout = 5
 ```
 
+## Take systemd-boot and the EFI Stub from the Root Filesystem
+
+By default, `boot-efi-source` is `bakery`: the composition takes systemd-boot
+and the UKI's EFI stub from Rugix Bakery, so the root filesystem does not need
+to contain them. To use the release of systemd that your distribution ships
+instead, take both from the root filesystem:
+
+```toml
+parameters.boot-efi-source = "rootfs"
+```
+
+The root filesystem must then provide both unsigned executables in
+`usr/lib/systemd/boot/efi`, as described for
+[`core/systemd-boot`](../systemd-boot/README.md) and
+[`core/efi-stub`](../efi-stub/README.md). On Debian, they come with the
+`systemd-boot-efi` package. Since Debian 13 (trixie), the `systemd-boot`
+package installs a bootloader signed by Debian on `amd64` and `arm64` instead,
+so install `systemd-boot-efi` explicitly.
+
+Updates deliver the two executables differently. The stub is part of the UKI,
+so every update bundle delivers the stub of its root filesystem. Bundles do not
+replace systemd-boot, which the factory image installs on the ESP. A newer
+systemd-boot therefore reaches only devices provisioned with a new factory
+image.
+
 ## Enroll Secure Boot Keys
 
 UEFI firmware without a platform key (PK) runs in Setup Mode. It then starts
@@ -125,7 +150,8 @@ updates of the UEFI variables holding the platform key, the key exchange keys
 (KEK), and the allowed signature database (db). The db must include
 `boot-certificate`, otherwise the firmware rejects the release's boot software
 once it enforces Secure Boot. The files hold only certificates and signatures,
-so the PK and KEK private keys stay outside the build.
+so the PK and KEK private keys stay outside the build. Enrollment requires
+systemd-boot 252 or later; the build fails with an older bootloader.
 
 The composition places the files in the ESP at `loader/keys/auto/` and enables
 automatic enrollment in systemd-boot's loader configuration. When the firmware

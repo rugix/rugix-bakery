@@ -72,6 +72,31 @@ root-hash = { rule = { node = "release", output = "root-hash" } }
 uses = "core/sbom"
 inputs.tree = { input = "rootfs" }
 
+# The enrolling system with systemd-boot and the EFI stub from the root filesystem.
+[systems.efi-verified-enroll-rootfs]
+layer = "efi-verified-boot-efi"
+architecture = "amd64"
+
+[systems.efi-verified-enroll-rootfs.rules.secure-boot-keys]
+uses = "secure-boot-keys"
+inputs.certificate = { path = ".rugix-testkit/verified-keys/boot.crt" }
+secrets.key = { path = ".rugix-testkit/verified-keys/boot.key" }
+
+[systems.efi-verified-enroll-rootfs.rules.release]
+uses = "core/image-debian-efi-verified"
+parameters.architecture = "amd64"
+parameters.cmdline-extra = "console=ttyS0,115200n8"
+parameters.boot-efi-source = "rootfs"
+inputs.boot-certificate = { path = ".rugix-testkit/verified-keys/boot.crt" }
+inputs.bundle-certificate = { path = ".rugix-testkit/verified-keys/bundle.crt" }
+inputs.secure-boot-keys = { rule = { node = "secure-boot-keys", output = "keys" } }
+rules.efi-signer.secrets.key = { path = ".rugix-testkit/verified-keys/boot.key" }
+rules.bundle-signer.secrets.key = { path = ".rugix-testkit/verified-keys/bundle.key" }
+
+[systems.efi-verified-enroll-rootfs.outputs]
+root-hash = { rule = { node = "release", output = "root-hash" } }
+"system.img" = { rule = { node = "release", output = "image" } }
+
 [systems.efi-verified-enroll]
 layer = "efi-verified"
 architecture = "amd64"
