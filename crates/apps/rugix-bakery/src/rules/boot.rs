@@ -1,7 +1,7 @@
 //! EFI artifacts, initrds, and deterministic signatures.
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use std::os::unix::fs::PermissionsExt;
@@ -12,10 +12,22 @@ use serde::Deserialize;
 use super::{check_rsa_key, command, copy_tree, epoch_command, parameters, run, signing_time};
 use crate::BakeryResult;
 
+/// Directory of systemd's EFI executables, both in Bakery and in root filesystems.
+const SYSTEMD_EFI_DIR: &str = "usr/lib/systemd/boot/efi";
+
+/// Origin of the executables selected by `core/systemd-boot` and `core/efi-stub`.
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum EfiSource {
+    Bakery,
+    Rootfs,
+}
+
 pub fn select_efi(name: &str) -> BakeryResult<()> {
     #[derive(Deserialize)]
     struct Parameters {
         architecture: crate::config::systems::Architecture,
+        source: EfiSource,
     }
     let p: Parameters = parameters()?;
     let suffix = match p.architecture {
@@ -28,8 +40,13 @@ pub fn select_efi(name: &str) -> BakeryResult<()> {
     } else {
         (format!("systemd-boot{suffix}.efi"), "systemd-boot.efi")
     };
+    let file = Path::new(SYSTEMD_EFI_DIR).join(source);
+    let path = match p.source {
+        EfiSource::Bakery => Path::new("/").join(file),
+        EfiSource::Rootfs => rootfs_file(Path::new("/run/rugix/bakery/work/inputs/rootfs"), &file)?,
+    };
     fs::copy(
-        Path::new("/usr/lib/systemd/boot/efi").join(source),
+        path,
         Path::new("/run/rugix/bakery/work/outputs").join(destination),
     )
     .whatever("unable to copy EFI executable")?;
@@ -133,4 +150,17 @@ pub fn verify_efi() -> BakeryResult<()> {
     run(command("sbverify")
         .args(["--cert", "/run/rugix/bakery/work/inputs/certificate"])
         .arg(image))
+}
+
+/// Resolve a file of a root filesystem without leaving it.
+///
+/// Resolving an absolute symlink on the builder would silently select Bakery's own file.
+fn rootfs_file(root: &Path, file: &Path) -> BakeryResult<PathBuf> {
+    let root = fs::canonicalize(root).whatever("unable to resolve root filesystem")?;
+    let path = fs::canonicalize(root.join(file))
+        .whatever_with(|_| format!("root filesystem does not contain /{}", file.display()))?;
+    if !path.starts_with(&root) {
+        bail!("/{} resolves outside the root filesystem", file.display());
+    }
+    Ok(path)
 }

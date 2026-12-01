@@ -74,6 +74,87 @@ def test_efi_boot_timeout(env_project: BakeryBuilder) -> None:
     assert (tree / "EFI/Linux/rugix-a.efi").read_bytes() == b"signed uki"
 
 
+@pytest.mark.parametrize(
+    ("rule", "filename", "output"),
+    [
+        ("systemd-boot", "systemd-bootx64.efi", "image"),
+        ("efi-stub", "linuxx64.efi.stub", "stub"),
+    ],
+)
+def test_efi_executables_from_rootfs(
+    env_project: BakeryBuilder, rule: str, filename: str, output: str
+) -> None:
+    """EFI executables come from the root filesystem only on request and never escape it."""
+    project = env_project.project_dir
+    directory = project / "root/usr/lib/systemd/boot/efi"
+    directory.mkdir(parents=True)
+    (directory / filename).write_bytes(b"root filesystem executable")
+    invocation = (
+        f'uses = "core/{rule}"\n'
+        'inputs.rootfs = { path = "root" }\n'
+        'parameters.architecture = "amd64"\n'
+    )
+    (project / "invoke.toml").write_text(invocation)
+    env_project.run(["bake", "rule", "invoke.toml", "build/bakery"])
+    bundled = (project / f"build/bakery/{output}").read_bytes()
+    assert bundled.startswith(b"MZ")
+    (project / "invoke.toml").write_text(invocation + 'parameters.source = "rootfs"\n')
+    env_project.run(["bake", "rule", "invoke.toml", "build/rootfs"])
+    assert (
+        project / f"build/rootfs/{output}"
+    ).read_bytes() == b"root filesystem executable"
+    # Inside Bakery, this absolute link would resolve to Bakery's own executable.
+    (directory / filename).unlink()
+    (directory / filename).symlink_to(f"/usr/lib/systemd/boot/efi/{filename}")
+    with pytest.raises(subprocess.CalledProcessError):
+        env_project.run(["bake", "rule", "invoke.toml", "build/escaped"])
+
+
+def test_efi_key_enrollment_requires_systemd_boot_252(
+    env_project: BakeryBuilder,
+) -> None:
+    """ESP preparation enrolls keys only with a systemd-boot that supports enrollment."""
+    project = env_project.project_dir
+    (project / "uki").write_bytes(b"signed uki")
+    (project / "keys").mkdir()
+    for name in ("PK.auth", "KEK.auth", "db.auth"):
+        (project / "keys" / name).write_bytes(name.encode())
+    (project / "rules/esp").mkdir(parents=True)
+    (project / "rules/esp/rule.toml").write_text(
+        '[inputs.uki]\nkind = "file"\n[inputs.keys]\nkind = "directory"\n'
+        '[execution]\ntype = "graph"\n'
+        '[execution.rules.loader]\nuses = "core/systemd-boot"\n'
+        'parameters.architecture = "amd64"\n'
+        '[execution.rules.esp]\nuses = "core/prepare-efi-esp"\n'
+        'inputs.uki = { input = "uki" }\n'
+        'inputs.bootloader = { rule = { node = "loader", output = "image" } }\n'
+        'inputs.secure-boot-keys = { input = "keys" }\n'
+        'parameters.architecture = "amd64"\n'
+        '[execution.outputs]\ntree = { rule = { node = "esp", output = "tree" } }\n'
+    )
+    (project / "bundled.toml").write_text(
+        'uses = "esp"\ninputs.uki = { path = "uki" }\ninputs.keys = { path = "keys" }\n'
+    )
+    env_project.run(["bake", "rule", "bundled.toml", "build/bundled"])
+    assert (
+        "secure-boot-enroll force\n"
+        in (project / "build/bundled/tree/loader/loader.conf").read_text()
+    )
+    invocation = (
+        'uses = "core/prepare-efi-esp"\n'
+        'inputs.uki = { path = "uki" }\n'
+        'inputs.bootloader = { path = "loader" }\n'
+        'inputs.secure-boot-keys = { path = "keys" }\n'
+        'parameters.architecture = "amd64"\n'
+    )
+    (project / "invoke.toml").write_text(invocation)
+    (project / "loader").write_bytes(b"MZ#### LoaderInfo: systemd-boot 257.9-1 ####")
+    env_project.run(["bake", "rule", "invoke.toml", "build/current"])
+    (project / "loader").write_bytes(b"MZ#### LoaderInfo: systemd-boot 247.3-7 ####")
+    with pytest.raises(subprocess.CalledProcessError):
+        env_project.run(["bake", "rule", "invoke.toml", "build/old"])
+
+
 @pytest.mark.parametrize("panic_timeout", [0, 47])
 def test_verified_command_line(env_project: BakeryBuilder, panic_timeout: int) -> None:
     """User arguments and panic timing remain configurable beside authenticated geometry."""

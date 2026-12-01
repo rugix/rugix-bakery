@@ -37,6 +37,10 @@ default = 10
 description = "systemd-boot menu timeout in seconds."
 default = 0
 
+[parameters.boot-efi-source]
+description = "Origin of systemd-boot and the UKI's EFI stub: bakery or rootfs. With rootfs, the root filesystem must provide usr/lib/systemd/boot/efi."
+default = "bakery"
+
 [parameters.signing-time]
 description = "Signing time as Unix seconds in a string. Empty uses the build source epoch."
 default = ""
@@ -94,6 +98,7 @@ parameters.architecture = { parameter = "architecture" }
 parameters.cmdline-extra = { parameter = "cmdline-extra" }
 parameters.panic-timeout = { parameter = "panic-timeout" }
 parameters.boot-timeout = { parameter = "boot-timeout" }
+parameters.boot-efi-source = { parameter = "boot-efi-source" }
 parameters.signing-time = { parameter = "signing-time" }
 parameters.config-size = { parameter = "config-size" }
 parameters.secondary-config = { parameter = "secondary-config" }

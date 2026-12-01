@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Add a `source` parameter to `core/systemd-boot` and `core/efi-stub`. With
+  `rootfs`, each rule takes its executable from a root filesystem instead of
+  Rugix Bakery. `boot-efi-source = "rootfs"` on `core/image-efi-verified` and
+  `core/image-debian-efi-verified` does so for both.
+- With Secure Boot keys, require a bootloader that identifies itself as
+  systemd-boot 252 or later in `core/prepare-efi-esp`. Older releases ignore
+  key enrollment.
+
 ## Version 0.9.6
 
 - Add opt-in persistent rule cache directories through `uses-cache-dir` and

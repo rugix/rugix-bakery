@@ -11,7 +11,7 @@ description = "Signed systemd-boot executable."
 
 [inputs.secure-boot-keys]
 kind = "directory"
-description = "Authenticated variables PK.auth, KEK.auth, and db.auth that systemd-boot enrolls in Setup Mode. Empty by default, disabling enrollment."
+description = "Authenticated variables PK.auth, KEK.auth, and db.auth that systemd-boot enrolls in Setup Mode. Requires systemd-boot 252 or later. Empty by default, disabling enrollment."
 default = { tree = {} }
 
 [parameters.architecture]
