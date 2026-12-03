@@ -33,6 +33,10 @@ the RSA signatures that `openssl cms` creates with PKCS#11 keys, which Bakery
 accepts. For signers using `openssl cms` with devices on these versions, use an
 ECDSA key.
 
+A replacement signer can also use an ML-DSA key for post-quantum signatures.
+With `openssl cms`, add `-md sha512`. Rugix Ctrl 1.5.0 and earlier reject
+ML-DSA signatures.
+
 ## Example
 
 For example, authenticate a prepared update bundle:

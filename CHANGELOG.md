@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Update the bundled Rugix Ctrl and Rugix Bundler to Rugix 1.5.1.
+  `core/sign-bundle-rugix` accepts ML-DSA signatures from replacement signers,
+  and Rugix Bundler writes bundles to bare output file names.
 - Add a `source` parameter to `core/systemd-boot` and `core/efi-stub`. With
   `rootfs`, each rule takes its executable from a root filesystem instead of
   Rugix Bakery. `boot-efi-source = "rootfs"` on `core/image-efi-verified` and
