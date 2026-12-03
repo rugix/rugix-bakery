@@ -61,7 +61,7 @@ sidex-build-rs = { git = "https://github.com/silitics/sidex.git", tag = "v0.4.1"
 xscript = { version = "0.4.0", features = ["tokio"] }
 
 # Colocated but not Rugix-specific crates (from core repo).
-anyver = "0.1.0"
+anyver = "0.3.0"
 byte-calc = { version = "0.2.0", features = ["serde", "bytes"] }
 reportify = "0.2.2"
 
