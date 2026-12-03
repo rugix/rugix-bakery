@@ -29,6 +29,7 @@ url = { version = "2.4.0", features = ["serde"] }
 uuid = { version = "1.8.0", features = ["v4", "v5"] }
 zeroize.workspace = true
 
+ctrlc.workspace = true
 nix = { workspace = true, features = ["signal"] }
 tokio.workspace = true
 tracing.workspace = true
@@ -39,8 +40,6 @@ sidex.workspace = true
 byte-calc.workspace = true
 reportify.workspace = true
 
-rugix-tasks.workspace = true
-rugix-fs.workspace = true
 rugix-cli.workspace = true
 rugix-common.workspace = true
 rugix-bundle.workspace = true

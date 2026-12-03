@@ -11,10 +11,10 @@ use byte_calc::NumBytes;
 use reportify::{bail, ResultExt};
 use rugix_common::disk::gpt::{gpt_types, Guid, GPT_DEFAULT_TABLE_LENGTH, GPT_TABLE_BLOCKS};
 use rugix_common::disk::{DiskId, NumBlocks, Partition, PartitionTable, DEFAULT_BLOCK_SIZE};
-use rugix_fs::{Copier, File};
 use sha2::{Digest, Sha256};
 
 use crate::config::images::{ImageLayout, PartitionTableType};
+use crate::utils::sparse::copy_sparse_range;
 use crate::BakeryResult;
 
 /// Execute `image-gpt` with the mounted rule inputs and parameters.
@@ -69,23 +69,25 @@ pub fn image_gpt(
         .set_len(table.size().into_raw())
         .whatever("unable to size disk image")?;
     table.write(image_path).whatever("unable to write GPT")?;
-    let mut image = File::open_write(image_path).whatever("unable to open disk image")?;
-    let mut copier = Copier::new();
+    let image = fs::OpenOptions::new()
+        .write(true)
+        .open(image_path)
+        .whatever("unable to open disk image")?;
     for partition in &table.partitions {
         let Some(length) = artifacts.get(&partition.number) else {
             continue;
         };
         let source = artifacts_path.join(partition.number.to_string());
-        let mut source = File::open_read(&source).whatever("unable to open partition artifact")?;
-        copier
-            .copy_file_range(
-                &mut source,
-                NumBytes::new(0),
-                &mut image,
-                NumBytes::new(table.blocks_to_bytes(partition.start).into_raw()),
-                NumBytes::new(*length),
-            )
-            .whatever_with(|_| format!("unable to copy partition {}", partition.number))?;
+        let source = fs::File::open(&source).whatever("unable to open partition artifact")?;
+        // The image was just created with its final size, so its unwritten ranges are holes.
+        copy_sparse_range(
+            &source,
+            0,
+            &image,
+            table.blocks_to_bytes(partition.start).into_raw(),
+            *length,
+        )
+        .whatever_with(|_| format!("unable to copy partition {}", partition.number))?;
     }
     Ok(())
 }

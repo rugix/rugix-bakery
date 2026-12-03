@@ -31,5 +31,14 @@ pub fn main() {
     } else {
         utils::emulation::mark_isolated();
     }
-    rugix_cli::CliBuilder::new().run(|| cli::run(cli::args::Args::parse()))
+    rugix_cli::CliBuilder::new().init();
+    let result = utils::cancel::install_handler().and_then(|()| cli::run(cli::args::Args::parse()));
+    rugix_cli::hide_status();
+    rugix_cli::force_redraw();
+    if let Err(error) = result {
+        if !utils::cancel::is_canceled() {
+            rugix_cli::cli_msg!("Error: {error:?}");
+        }
+        std::process::exit(1);
+    }
 }
