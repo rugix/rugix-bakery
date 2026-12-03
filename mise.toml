@@ -1,5 +1,5 @@
 [tools]
-"github:silitics/sidex" = { version = "0.4.1", exe = "sidex" }
+"github:silitics/sidex" = "0.6.2"
 # For the system tests.
 python = "3.11"
 uv = "latest"

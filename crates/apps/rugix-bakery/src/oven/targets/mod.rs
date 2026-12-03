@@ -1,7 +1,7 @@
 use byte_calc::NumBytes;
 
-use rugix_common::disk::gpt::gpt_types;
-use rugix_common::disk::mbr::mbr_types;
+use rugix_disk::gpt::gpt_types;
+use rugix_disk::mbr::mbr_types;
 
 use crate::config::images::{
     Ext4Options, Filesystem, ImageLayout, ImagePartition, PartitionTableType, SquashfsOptions,

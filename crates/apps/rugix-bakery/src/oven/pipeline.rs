@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use reportify::{bail, whatever, ResultExt};
-use rugix_common::disk::PartitionTable;
+use rugix_disk::PartitionTable;
 use sidex::types::Str;
 
 use crate::build::{Artifact, ArtifactLocation, Plan, Planner};
@@ -209,7 +209,7 @@ impl Pipeline {
                 None => directory(BTreeMap::new()),
             };
             let mut parameters = BTreeMap::new();
-            let capacity = table.blocks_to_bytes(partition.size).into_raw();
+            let capacity = table.blocks_to_bytes(partition.size).raw;
             let name = match filesystem {
                 Filesystem::Ext4(options) => {
                     parameters.insert("size".into(), integer(capacity)?);

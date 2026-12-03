@@ -9,3 +9,4 @@ pub mod prelude;
 pub mod sparse;
 
 pub mod emulation;
+pub mod fs;

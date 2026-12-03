@@ -4465,7 +4465,7 @@ pub mod images {
         }
     }
     #[doc = "Partition type.\n"]
-    pub type PartitionType = ::sidex::serde::Serde<::rugix_common::disk::PartitionType>;
+    pub type PartitionType = ::sidex::serde::Serde<::rugix_disk::PartitionType>;
 }
 pub mod layers {
     #![doc = "Layer configuration.\n"]

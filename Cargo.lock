@@ -2973,9 +2973,11 @@ dependencies = [
  "nix 0.29.0",
  "reportify",
  "reqwest",
+ "rugix-boot",
  "rugix-bundle",
  "rugix-cli",
- "rugix-common",
+ "rugix-disk",
+ "rugix-fs",
  "rugix-isolator",
  "rugix-pki",
  "rugix-version",
@@ -3000,6 +3002,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "rugix-boot"
+version = "0.1.0"
+dependencies = [
+ "crc32fast",
+ "hex",
+ "nix 0.29.0",
+ "reportify",
+ "rugix-fs",
+ "serde",
+ "sha1 0.10.7",
+ "tempfile",
+ "thiserror 2.0.19",
+ "tracing",
+]
+
+[[package]]
 name = "rugix-bundle"
 version = "0.1.0"
 dependencies = [
@@ -3007,9 +3025,11 @@ dependencies = [
  "console 0.15.11",
  "flume",
  "hashbrown 0.15.5",
+ "rcgen",
  "reportify",
  "rugix-chunker",
- "rugix-common",
+ "rugix-fs",
+ "rugix-pki",
  "serde",
  "serde_json",
  "si-crypto-hashes",
@@ -3029,11 +3049,12 @@ dependencies = [
  "bytes",
  "clap",
  "cms",
+ "console 0.15.11",
  "jsonschema",
  "reportify",
  "rugix-bundle",
  "rugix-chunker",
- "rugix-common",
+ "rugix-fs",
  "rugix-pki",
  "rugix-version",
  "serde",
@@ -3056,6 +3077,7 @@ dependencies = [
  "serde",
  "si-crypto-hashes",
  "sidex",
+ "thiserror 2.0.19",
 ]
 
 [[package]]
@@ -3068,28 +3090,6 @@ dependencies = [
  "serde_json",
  "tracing",
  "tracing-subscriber",
-]
-
-[[package]]
-name = "rugix-common"
-version = "0.1.0"
-dependencies = [
- "byte-calc",
- "crc32fast",
- "digest 0.10.7",
- "jiff",
- "nix 0.29.0",
- "rand",
- "reportify",
- "serde",
- "serde_json",
- "sha1 0.10.7",
- "si-crypto-hashes",
- "tempfile",
- "thiserror 2.0.19",
- "tracing",
- "xscript",
- "xz2",
 ]
 
 [[package]]
@@ -3114,10 +3114,12 @@ dependencies = [
  "libc",
  "nix 0.29.0",
  "reportify",
+ "rugix-boot",
  "rugix-bundle",
  "rugix-cli",
- "rugix-common",
  "rugix-component-set",
+ "rugix-disk",
+ "rugix-fs",
  "rugix-pki",
  "rugix-store",
  "rugix-version",
@@ -3134,6 +3136,34 @@ dependencies = [
  "tracing",
  "ureq",
  "uuid",
+ "xscript",
+]
+
+[[package]]
+name = "rugix-disk"
+version = "0.1.0"
+dependencies = [
+ "byte-calc",
+ "nix 0.29.0",
+ "rand",
+ "reportify",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.19",
+ "tracing",
+ "xscript",
+]
+
+[[package]]
+name = "rugix-fs"
+version = "0.1.0"
+dependencies = [
+ "nix 0.29.0",
+ "reportify",
+ "tempfile",
+ "thiserror 2.0.19",
+ "tracing",
  "xscript",
 ]
 
@@ -3182,7 +3212,7 @@ dependencies = [
  "reportify",
  "rugix-bundle",
  "rugix-chunker",
- "rugix-common",
+ "rugix-fs",
  "si-crypto-hashes",
  "tempfile",
  "tracing",
@@ -3194,9 +3224,11 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "reportify",
- "rugix-common",
+ "rugix-boot",
+ "rugix-disk",
  "serde_json",
  "xscript",
+ "xz2",
 ]
 
 [[package]]

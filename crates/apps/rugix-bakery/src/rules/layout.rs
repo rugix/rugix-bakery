@@ -2,25 +2,25 @@
 
 use crate::config::images::{ImageLayout, RawBlob};
 use crate::BakeryResult;
+use byte_calc::NumBytes;
 use reportify::{bail, whatever, ResultExt};
-use rugix_common::disk::gpt::gpt_types;
-use rugix_common::disk::mbr::mbr_types;
-use rugix_common::disk::{DiskId, NumBlocks, Partition, PartitionTable, PartitionTableType};
-use rugix_common::utils::units::NumBytes;
+use rugix_disk::gpt::gpt_types;
+use rugix_disk::mbr::mbr_types;
+use rugix_disk::{DiskId, NumBlocks, Partition, PartitionTable, PartitionTableType};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::Seek;
 use std::path::{Path, PathBuf};
 
 /// We are calculating everything with a portable block size of 512 bytes.
-const BLOCK_SIZE: NumBytes = NumBytes::from_raw(512);
+const BLOCK_SIZE: NumBytes = NumBytes::new(512);
 
 /// We align everything to 2048 blocks, i.e., 1MiB.
 const ALIGNMENT: NumBlocks = NumBlocks::from_raw(2048);
 
 /// Convert number of bytes to number of blocks.
 fn bytes_to_blocks(bytes: NumBytes) -> NumBlocks {
-    NumBlocks::from_raw(bytes.into_raw().div_ceil(BLOCK_SIZE.into_raw()))
+    NumBlocks::from_raw(bytes.raw.div_ceil(BLOCK_SIZE.raw))
 }
 
 /// Compute the partition table for an image based on the provided layout.
@@ -74,7 +74,7 @@ pub fn compute_partition_table(
                 bail!("raw firmware reservations overlap");
             }
             regions.push((blob.offset.raw, blob_end));
-            let blob_end_blocks = bytes_to_blocks(NumBytes::from_raw(blob_end));
+            let blob_end_blocks = bytes_to_blocks(NumBytes::new(blob_end));
             let aligned = blob_end_blocks.ceil_align_to(ALIGNMENT);
             if aligned > next_usable {
                 next_usable = aligned;
@@ -174,11 +174,11 @@ pub fn compute_partition_table(
     let seed = seed.finalize();
     let disk_uuid = uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_OID, &seed);
     let table_id = match table_type {
-        PartitionTableType::Mbr => DiskId::Mbr(rugix_common::disk::mbr::MbrId::new(
+        PartitionTableType::Mbr => DiskId::Mbr(rugix_disk::mbr::MbrId::new(
             u32::from_le_bytes(seed[..4].try_into().expect("SHA-256 is 32 bytes")) | 1,
         )),
         PartitionTableType::Gpt => DiskId::Gpt(
-            rugix_common::disk::gpt::Guid::from_hex_str(&disk_uuid.to_string())
+            rugix_disk::gpt::Guid::from_hex_str(&disk_uuid.to_string())
                 .whatever("invalid generated disk GUID")?,
         ),
     };
@@ -186,7 +186,7 @@ pub fn compute_partition_table(
         for partition in &mut partitions {
             let id = uuid::Uuid::new_v5(&disk_uuid, &[partition.number]);
             partition.gpt_id = Some(
-                rugix_common::disk::gpt::Guid::from_hex_str(&id.to_string())
+                rugix_disk::gpt::Guid::from_hex_str(&id.to_string())
                     .whatever("invalid generated partition GUID")?,
             );
         }
@@ -222,7 +222,7 @@ pub fn write_raw_blobs(
 
 /// Compute the required size for a filesystem based on the given root path.
 fn compute_fs_size(root: PathBuf) -> BakeryResult<NumBlocks> {
-    let mut size = NumBytes::from_raw(0);
+    let mut size = NumBytes::new(0);
     let mut stack = vec![root];
     while let Some(top) = stack.pop() {
         // We do not want to follow symlinks here as we are interested in the size of
@@ -233,16 +233,16 @@ fn compute_fs_size(root: PathBuf) -> BakeryResult<NumBlocks> {
         } else {
             metadata.len().div_ceil(4096) * 4096
         };
-        size += NumBytes::from_raw(length);
+        size += NumBytes::new(length);
         if metadata.is_dir() {
             for entry in fs::read_dir(&top).whatever("unable to read directory")? {
                 stack.push(entry.whatever("unable to read directory entry")?.path());
             }
         }
     }
-    size = size.max(NumBytes::from_raw(64 * 1024 * 1024));
+    size = size.max(NumBytes::new(64 * 1024 * 1024));
     // Add an overhead of 20% for filesystem metadata.
-    size += NumBytes::from_raw(size.into_raw().div_ceil(5));
+    size += NumBytes::new(size.raw.div_ceil(5));
     Ok(bytes_to_blocks(size))
 }
 

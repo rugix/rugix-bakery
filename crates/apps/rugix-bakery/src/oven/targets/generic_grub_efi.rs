@@ -2,7 +2,7 @@ use std::path::Path;
 
 use reportify::{bail, ResultExt};
 
-use rugix_common::boot::grub::grub_write_defaults;
+use rugix_boot::grub::grub_write_defaults;
 
 use crate::config::systems::Architecture;
 use crate::{paths, BakeryResult};

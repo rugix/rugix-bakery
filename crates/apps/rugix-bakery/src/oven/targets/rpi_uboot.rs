@@ -2,8 +2,8 @@ use std::path::Path;
 
 use reportify::{bail, ResultExt};
 
-use rugix_common::boot::uboot::UBootEnv;
-use rugix_common::fsutils::copy_recursive;
+use crate::utils::fs::copy_recursive;
+use rugix_boot::uboot::UBootEnv;
 
 use crate::config::systems::Architecture;
 use crate::{paths, BakeryResult};

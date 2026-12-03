@@ -28,7 +28,6 @@ const-oid = { version = "0.9", features = ["db"] }
 crc32fast = "1.3.2"
 ctrlc = { version = "3.4.5", features = ["termination"] }
 der = { version = "0.7", features = ["std", "alloc", "oid"] }
-digest = "0.10.7"
 flume = { version = "0.11.1", features = ["async"] }
 getrandom = "0.4.3"
 hashbrown = { version = "0.15.2", features = ["serde"] }
@@ -46,6 +45,7 @@ nix = { version = "0.29", features = [
     "poll",
     "process",
     "term",
+    "user",
     "zerocopy",
 ] }
 pem-rfc7468 = { version = "0.7", features = ["std", "alloc"] }
@@ -97,11 +97,13 @@ sidex-build-rs = "0.6.2"
 xscript = { version = "0.4.0", features = ["tokio"] }
 
 # Rugix-specific crates (from core repo).
+rugix-boot = { path = "repos/rugix/crates/libs/rugix-boot" }
 rugix-bundle = { path = "repos/rugix/crates/libs/rugix-bundle" }
 rugix-chunker = { path = "repos/rugix/crates/libs/rugix-chunker" }
 rugix-cli = { path = "repos/rugix/crates/libs/rugix-cli" }
-rugix-common = { path = "repos/rugix/crates/libs/rugix-common" }
 rugix-component-set = { path = "repos/rugix/crates/libs/rugix-component-set" }
+rugix-disk = { path = "repos/rugix/crates/libs/rugix-disk" }
+rugix-fs = { path = "repos/rugix/crates/libs/rugix-fs" }
 rugix-store = { path = "repos/rugix/crates/libs/rugix-store" }
 rugix-version = { path = "repos/rugix/crates/libs/rugix-version" }
 rugix-pki = { path = "repos/rugix/crates/libs/rugix-pki" }

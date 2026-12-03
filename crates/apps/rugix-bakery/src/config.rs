@@ -97,11 +97,11 @@ impl Filesystem {
     }
 }
 
-impl PartialEq<rugix_common::disk::PartitionTableType> for PartitionTableType {
-    fn eq(&self, other: &rugix_common::disk::PartitionTableType) -> bool {
+impl PartialEq<rugix_disk::PartitionTableType> for PartitionTableType {
+    fn eq(&self, other: &rugix_disk::PartitionTableType) -> bool {
         match (self, other) {
-            (PartitionTableType::Mbr, rugix_common::disk::PartitionTableType::Mbr) => true,
-            (PartitionTableType::Gpt, rugix_common::disk::PartitionTableType::Gpt) => true,
+            (PartitionTableType::Mbr, rugix_disk::PartitionTableType::Mbr) => true,
+            (PartitionTableType::Gpt, rugix_disk::PartitionTableType::Gpt) => true,
             _ => false,
         }
     }

@@ -9,8 +9,8 @@ use std::path::Path;
 
 use byte_calc::NumBytes;
 use reportify::{bail, ResultExt};
-use rugix_common::disk::gpt::{gpt_types, Guid, GPT_DEFAULT_TABLE_LENGTH, GPT_TABLE_BLOCKS};
-use rugix_common::disk::{DiskId, NumBlocks, Partition, PartitionTable, DEFAULT_BLOCK_SIZE};
+use rugix_disk::gpt::{gpt_types, Guid, GPT_DEFAULT_TABLE_LENGTH, GPT_TABLE_BLOCKS};
+use rugix_disk::{DiskId, NumBlocks, Partition, PartitionTable, DEFAULT_BLOCK_SIZE};
 use sha2::{Digest, Sha256};
 
 use crate::config::images::{ImageLayout, PartitionTableType};
@@ -66,7 +66,7 @@ pub fn image_gpt(
         .create_new(true)
         .open(image_path)
         .whatever("unable to create disk image")?
-        .set_len(table.size().into_raw())
+        .set_len(table.size().raw)
         .whatever("unable to size disk image")?;
     table.write(image_path).whatever("unable to write GPT")?;
     let image = fs::OpenOptions::new()
@@ -84,7 +84,7 @@ pub fn image_gpt(
             &source,
             0,
             &image,
-            table.blocks_to_bytes(partition.start).into_raw(),
+            table.blocks_to_bytes(partition.start).raw,
             *length,
         )
         .whatever_with(|_| format!("unable to copy partition {}", partition.number))?;
@@ -179,7 +179,7 @@ fn partition_table(
             .as_ref()
             .map(|ty| ty.0)
             .unwrap_or(gpt_types::LINUX);
-        if !matches!(ty, rugix_common::disk::PartitionType::Gpt(guid) if !guid.is_zero()) {
+        if !matches!(ty, rugix_disk::PartitionType::Gpt(guid) if !guid.is_zero()) {
             bail!("partition {number} requires a nonzero GPT type GUID");
         }
         table.partitions.push(Partition {
