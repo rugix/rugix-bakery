@@ -6,7 +6,7 @@ use std::sync::Arc;
 use sha1::{Digest, Sha1};
 use xscript::{read_str, run, LocalEnv, Run};
 
-use reportify::ResultExt;
+use reportify::{bail, ResultExt};
 
 use crate::config::repositories::GitSourceConfig;
 use crate::BakeryResult;
@@ -66,24 +66,48 @@ pub fn check_out_git_source(
     if fetch {
         run!(env, ["git", "fetch", "--all"]).whatever("unable to fetch updates of repository")?;
     }
-    macro_rules! rev_parse {
-        ($rev:literal) => {
-            read_str!(env, ["git", "rev-parse", "--verify", $rev]).whatever("unable to parse rev")
-        };
-    }
-    let mut commit = rev_parse!("refs/remotes/origin/HEAD^{{commit}}")?;
-    if let Some(tag) = &config.tag {
-        commit = rev_parse!("refs/tags/{tag}^{{commit}}")?;
-    }
-    if let Some(branch) = &config.branch {
-        commit = rev_parse!("refs/remotes/origin/{branch}^{{commit}}")?;
-    }
-    if let Some(rev) = &config.rev {
-        commit = rev_parse!("{rev}^{{commit}}")?;
-    }
-    let head = rev_parse!("HEAD^{{commit}}")?;
+
+    let commit = 'parsing: {
+        if let Some(tag) = &config.tag {
+            break 'parsing rev_parse(&env, &format!("refs/tags/{tag}^{{commit}}"))?;
+        }
+        if let Some(branch) = &config.branch {
+            break 'parsing rev_parse(&env, &format!("refs/remotes/origin/{branch}^{{commit}}"))?;
+        }
+        if let Some(rev) = &config.rev {
+            break 'parsing resolve_rev(&env, rev)?;
+        }
+
+        rev_parse(&env, "refs/remotes/origin/HEAD^{{commit}}")?
+    };
+
+    let head = rev_parse(&env, "HEAD^{{commit}}")?;
     if head != commit {
         run!(env, ["git", "checkout", commit]).whatever("error checking out commit")?;
     }
     Ok(())
+}
+
+/// wrapper around a call to git's `rev-parse`.
+// A macro was previously used to pass rev as a format string literal which was then
+// interpolated by read_str!. The problem with this approach was that the `.whatever()`
+// call made the Result not easily processable with common Result operators.
+fn rev_parse(env: &LocalEnv, rev: &str) -> BakeryResult<String> {
+    read_str!(env, ["git", "rev-parse", "--verify", rev])
+        .whatever_with(|_| format!("unable to parse rev {rev}"))
+}
+
+/// Resolves a revision to a commit by checking tags and branches first,
+/// and only then treats `rev` as a commit hash and resolves it.
+fn resolve_rev(env: &LocalEnv, rev: &str) -> BakeryResult<String> {
+    for reference in [
+        format!("refs/tags/{rev}^{{commit}}"),
+        format!("refs/remotes/origin/{rev}^{{commit}}"),
+        format!("{rev}^{{commit}}"),
+    ] {
+        if let Ok(commit) = read_str!(env, ["git", "rev-parse", "--verify", &reference]) {
+            return Ok(commit);
+        }
+    }
+    bail!("unable to parse rev {rev}")
 }

@@ -143,7 +143,8 @@ pub fn compute_partition_table(
                     ty: partition_type.0,
                     name: partition.name.as_ref().map(ToString::to_string),
                     gpt_id: None,
-                    gpt_attrs: None,
+                    gpt_attrs: (table_type.is_gpt() && partition.bootable.unwrap_or(false))
+                        .then(|| "LegacyBIOSBootable".to_owned()),
                     bootable: partition.bootable.unwrap_or(false),
                 });
                 next_usable = (start + size).align_ceil(ALIGNMENT);
