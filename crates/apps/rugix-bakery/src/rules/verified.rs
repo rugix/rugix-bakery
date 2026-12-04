@@ -309,7 +309,7 @@ fn write_layout(rpi: bool, secondary: bool, inputs: &Path, outputs: &Path) -> Ba
         root: None,
         bootable: None,
         ty: if efi {
-            Some(sidex::serde::Serde(rugix_common::disk::gpt::gpt_types::EFI))
+            Some(sidex::serde::Serde(rugix_disk::gpt::gpt_types::EFI))
         } else {
             None
         },
@@ -487,7 +487,7 @@ mod tests {
                 None,
             )
             .unwrap();
-            let table = rugix_common::disk::PartitionTable::read(&disk).unwrap();
+            let table = rugix_disk::PartitionTable::read(&disk).unwrap();
             let mut image = fs::File::open(disk).unwrap();
             for (index, expected) in [
                 (0, vec![0x43; 1024 * 1024]),
@@ -495,9 +495,7 @@ mod tests {
             ] {
                 image
                     .seek(SeekFrom::Start(
-                        table
-                            .blocks_to_bytes(table.partitions[index].start)
-                            .into_raw(),
+                        table.blocks_to_bytes(table.partitions[index].start).raw,
                     ))
                     .unwrap();
                 let mut bytes = vec![0; expected.len()];
@@ -507,7 +505,7 @@ mod tests {
             if secondary {
                 image
                     .seek(SeekFrom::Start(
-                        table.blocks_to_bytes(table.partitions[1].start).into_raw(),
+                        table.blocks_to_bytes(table.partitions[1].start).raw,
                     ))
                     .unwrap();
                 let mut bytes = vec![1; 1024 * 1024];

@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 
-use rugix_cli::style::Stylize;
+use rugix_cli::style::AnsiColor;
 use rugix_cli::widgets::{Heading, Text, Widget};
 use rugix_cli::{StatusSegment, VisualHeight};
 
@@ -56,8 +56,7 @@ impl StatusSegment for CliLog {
         let skip_lines = state.lines.len() - show_lines;
         Text::new(state.lines.iter().skip(skip_lines))
             .prefix("> ")
-            .styled()
-            .dark_gray()
+            .styled(AnsiColor::BrightBlack.on_default())
             .draw(ctx);
     }
 }

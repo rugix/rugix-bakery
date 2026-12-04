@@ -22,7 +22,7 @@ pub fn execute(command: &mut Command) -> BakeryResult<Output> {
 /// Interactive commands must stay in the foreground group to access the controlling
 /// terminal.
 pub fn execute_with_terminal(command: &mut Command, terminal: bool) -> BakeryResult<Output> {
-    rugix_tasks::check_canceled();
+    super::cancel::check_canceled()?;
     if !terminal {
         command.process_group(0);
     }
@@ -40,9 +40,9 @@ pub fn execute_with_terminal(command: &mut Command, terminal: bool) -> BakeryRes
         completed: false,
     };
     // Borrow the child while waiting so cancellation leaves it with the cleanup guard.
-    let (status, stdout, stderr) = rugix_tasks::block_on(async {
+    let (status, stdout, stderr) = super::cancel::block_on(async {
         tokio::try_join!(process.child.wait(), capture(stdout), capture(stderr))
-    })
+    })?
     .whatever("unable to wait for tooling command")?;
     process.completed = true;
     Ok(Output {

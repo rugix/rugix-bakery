@@ -3,12 +3,12 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use rugix_tasks::block_on;
+use crate::utils::cancel::block_on;
 use tracing::info;
 
 use reportify::ResultExt;
 
-use rugix_cli::style::{Style, Stylize};
+use rugix_cli::style::{AnsiColor, Style};
 use rugix_cli::widgets::{Heading, ProgressBar, ProgressSpinner, Text, Widget};
 use rugix_cli::{StatusSegment, StatusSegmentRef, VisualHeight};
 
@@ -160,7 +160,7 @@ pub fn main(
             }
 
             Ok(())
-        })?;
+        })??;
     }
 
     Ok(())
@@ -228,8 +228,7 @@ impl StatusSegment for TestCliStatus {
             let skip_lines = state.log_lines.len() - show_lines;
             Text::new(state.log_lines.iter().skip(skip_lines))
                 .prefix("> ")
-                .styled()
-                .dark_gray()
+                .styled(AnsiColor::BrightBlack.on_default())
                 .draw(ctx);
         }
     }

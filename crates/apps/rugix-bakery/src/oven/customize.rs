@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 
 use reportify::{bail, ResultExt};
 use rugix_cli::{cli_msg, StatusSegmentRef};
-use rugix_common::mount::{MountStack, Mounted};
+use rugix_fs::mount::{MountStack, Mounted};
 use tempfile::tempdir;
 use tracing::info;
 use xscript::{cmd, vars, Cmd, Run};

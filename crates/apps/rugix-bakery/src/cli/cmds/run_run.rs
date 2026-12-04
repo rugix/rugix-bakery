@@ -3,8 +3,8 @@
 use std::path::Path;
 use std::time::Duration;
 
+use crate::utils::cancel::block_on;
 use reportify::ResultExt;
-use rugix_tasks::block_on;
 use tempfile::TempDir;
 use tracing::info;
 
@@ -69,7 +69,7 @@ pub fn run(args: &args::Args, cmd: &args::RunCommand) -> BakeryResult<()> {
 
         #[expect(unreachable_code)]
         BakeryResult::Ok(())
-    })?;
+    })??;
 
     Ok(())
 }

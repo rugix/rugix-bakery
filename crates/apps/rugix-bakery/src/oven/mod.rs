@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use clap::Args;
 use reportify::{bail, whatever, ResultExt};
 use rugix_bundle::manifest::{self, BundleManifest, ChunkerAlgorithm};
-use rugix_common::img_extract::extract_image_partitions;
+use rugix_disk::img_extract::extract_image_partitions;
 use system::ReleaseInfo;
 use tempfile::tempdir;
 use tracing::info;

@@ -9,7 +9,7 @@ use serde::Deserialize;
 
 use reportify::{bail, ResultExt};
 
-use rugix_common::fsutils::copy_recursive;
+use crate::utils::fs::copy_recursive;
 
 use crate::cli::{args, current_dir};
 use crate::{paths, BakeryResult};
