@@ -36,7 +36,7 @@ pub fn download(url: &Url) -> BakeryResult<PathBuf> {
             let Some(size) = response.content_length() else {
                 bail!("server did not send `Content-Length` header");
             };
-            let progress = ProgressBarSegment::new(size);
+            let progress = ProgressBarSegment::add(size);
             let mut file =
                 fs::File::create(&cache_file_path).whatever("error creating hash file")?;
             let mut buffer = vec![0u8; 8096];
