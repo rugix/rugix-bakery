@@ -3019,7 +3019,6 @@ dependencies = [
  "nix 0.29.0",
  "reportify",
  "rugix-fs",
- "serde",
  "sha1 0.10.7",
  "tempfile",
  "thiserror 2.0.19",

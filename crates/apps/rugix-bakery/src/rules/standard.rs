@@ -112,7 +112,7 @@ pub fn prepare_boot() -> BakeryResult<()> {
             _ => bail!("unsupported partition table"),
         };
         if matches!(p.target, Target::GenericGrubEfi) {
-            rugix_boot::grub::patch_boot_env(boot, partuuid, true)
+            rugix_boot::grub::patch_boot_env(boot, format!("PARTUUID={partuuid}"), true)
                 .whatever("unable to patch Grub boot environment")?;
         } else {
             rugix_boot::rpi::patch_boot(boot, format!("PARTUUID={partuuid}"), true)

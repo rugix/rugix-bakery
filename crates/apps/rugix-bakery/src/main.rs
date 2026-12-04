@@ -34,7 +34,7 @@ pub fn main() {
     let _logging = si_observability::Initializer::new("RUGIX")
         .stderr_writer(rugix_cli::StderrWriter::new)
         .init();
-    rugix_cli::CliBuilder::new().init();
+    rugix_cli::init();
     // Commands spawn subprocesses with Tokio outside of asynchronous code.
     let _runtime = utils::cancel::enter_runtime();
     let result = utils::cancel::install_handler().and_then(|()| cli::run(cli::args::Args::parse()));
