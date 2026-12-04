@@ -2,7 +2,7 @@ use std::path::Path;
 
 use reportify::{bail, ResultExt};
 
-use rugix_boot::grub::grub_write_defaults;
+use rugix_boot::grub::write_defaults;
 
 use crate::config::systems::Architecture;
 use crate::{paths, BakeryResult};
@@ -17,7 +17,7 @@ pub fn initialize_grub<'cx>(architecture: Architecture, config_dir: &Path) -> Ba
         &config_dir.join("rugpi/grub.cfg"),
     )
     .whatever("unable to copy first stage boot script")?;
-    grub_write_defaults(config_dir).whatever("unable to write Grub default environment")?;
+    write_defaults(config_dir).whatever("unable to write Grub default environment")?;
     match architecture {
         Architecture::Arm64 => {
             std::fs::copy(
