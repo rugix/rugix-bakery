@@ -2,11 +2,11 @@
 
 use crate::config::images::{ImageLayout, RawBlob};
 use crate::BakeryResult;
-use byte_calc::NumBytes;
+use byte_calc::{NumBlocks, NumBytes};
 use reportify::{bail, whatever, ResultExt};
 use rugix_disk::gpt::gpt_types;
 use rugix_disk::mbr::mbr_types;
-use rugix_disk::{DiskId, NumBlocks, Partition, PartitionTable, PartitionTableType};
+use rugix_disk::{DiskId, Partition, PartitionTable, PartitionTableType};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::Seek;
@@ -16,11 +16,11 @@ use std::path::{Path, PathBuf};
 const BLOCK_SIZE: NumBytes = NumBytes::new(512);
 
 /// We align everything to 2048 blocks, i.e., 1MiB.
-const ALIGNMENT: NumBlocks = NumBlocks::from_raw(2048);
+const ALIGNMENT: NumBlocks = NumBlocks::new(2048);
 
 /// Convert number of bytes to number of blocks.
 fn bytes_to_blocks(bytes: NumBytes) -> NumBlocks {
-    NumBlocks::from_raw(bytes.raw.div_ceil(BLOCK_SIZE.raw))
+    NumBlocks::new(bytes.get().div_ceil(BLOCK_SIZE.get()))
 }
 
 /// Compute the partition table for an image based on the provided layout.
@@ -46,36 +46,36 @@ pub fn compute_partition_table(
             let actual = fs::metadata(&path)
                 .whatever("unable to inspect raw blob")?
                 .len();
-            let region_size = blob.size.as_ref().map_or(actual, |reserved| reserved.raw);
+            let region_size = blob.size.as_ref().map_or(actual, |reserved| reserved.get());
             if region_size < actual {
                 bail!("reserved raw blob region is smaller than its contents");
             }
             let blob_end = blob
                 .offset
-                .raw
+                .get()
                 .checked_add(region_size)
                 .ok_or_else(|| whatever!("raw blob offset overflow"))?;
             let data_end = blob
                 .offset
-                .raw
+                .get()
                 .checked_add(actual)
                 .ok_or_else(|| whatever!("raw blob offset overflow"))?;
             let metadata_end = if table_type.is_gpt() { 34 * 512 } else { 512 };
             if actual > 0
-                && blob.offset.raw < metadata_end
+                && blob.offset.get() < metadata_end
                 && !(table_type.is_mbr() && data_end <= 440)
             {
                 bail!("raw firmware overlaps partition table metadata");
             }
             if regions
                 .iter()
-                .any(|(start, end)| blob.offset.raw < *end && *start < blob_end)
+                .any(|(start, end)| blob.offset.get() < *end && *start < blob_end)
             {
                 bail!("raw firmware reservations overlap");
             }
-            regions.push((blob.offset.raw, blob_end));
+            regions.push((blob.offset.get(), blob_end));
             let blob_end_blocks = bytes_to_blocks(NumBytes::new(blob_end));
-            let aligned = blob_end_blocks.ceil_align_to(ALIGNMENT);
+            let aligned = blob_end_blocks.align_ceil(ALIGNMENT);
             if aligned > next_usable {
                 next_usable = aligned;
             }
@@ -94,7 +94,7 @@ pub fn compute_partition_table(
             }
             // Leave space for the EBR, if we are creating a logical MBR partition.
             if in_extended {
-                next_usable = (next_usable + NumBlocks::ONE).ceil_align_to(ALIGNMENT);
+                next_usable = (next_usable + NumBlocks::new(1)).align_ceil(ALIGNMENT);
             }
             let partition_type = partition.ty.unwrap_or(match table_type {
                 PartitionTableType::Mbr => mbr_types::LINUX.into(),
@@ -116,7 +116,7 @@ pub fn compute_partition_table(
                     number,
                     start,
                     // We fix this later once we know the size of the extended part.
-                    size: 0.into(),
+                    size: NumBlocks::new(0),
                     ty: partition_type.0,
                     name: None,
                     gpt_id: None,
@@ -128,7 +128,7 @@ pub fn compute_partition_table(
                 // Space for the EBR is automatically added prior to the next partition.
             } else {
                 let size = match &partition.size {
-                    Some(size) => bytes_to_blocks(size.raw.into()),
+                    Some(size) => bytes_to_blocks(NumBytes::new(size.get())),
                     None => {
                         let Some(path) = &partition.root else {
                             bail!("partitions without a fixed size must have a root path");
@@ -146,7 +146,7 @@ pub fn compute_partition_table(
                     gpt_attrs: None,
                     bootable: partition.bootable.unwrap_or(false),
                 });
-                next_usable = (start + size).ceil_align_to(ALIGNMENT);
+                next_usable = (start + size).align_ceil(ALIGNMENT);
             }
         }
     }
@@ -155,12 +155,12 @@ pub fn compute_partition_table(
         if !partition.ty.is_extended() {
             continue;
         }
-        partition.size = (next_usable - partition.start + NumBlocks::ONE).ceil_align_to(ALIGNMENT);
+        partition.size = (next_usable - partition.start + NumBlocks::new(1)).align_ceil(ALIGNMENT);
         break;
     }
     let image_size = match partitions.last() {
         Some(last_partition) => {
-            (last_partition.start + last_partition.size).ceil_align_to(ALIGNMENT) + ALIGNMENT
+            (last_partition.start + last_partition.size).align_ceil(ALIGNMENT) + ALIGNMENT
         }
         None => ALIGNMENT * 32,
     };
@@ -168,8 +168,8 @@ pub fn compute_partition_table(
     seed.update(b"rugix-standard-layout-v1");
     seed.update(serde_json::to_vec(layout).whatever("unable to encode image layout")?);
     for partition in &partitions {
-        seed.update(partition.start.into_raw().to_le_bytes());
-        seed.update(partition.size.into_raw().to_le_bytes());
+        seed.update(partition.start.get().to_le_bytes());
+        seed.update(partition.size.get().to_le_bytes());
     }
     let seed = seed.finalize();
     let disk_uuid = uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_OID, &seed);
@@ -213,7 +213,7 @@ pub fn write_raw_blobs(
             .open(image_file)
             .whatever("unable to open disk skeleton")?;
         destination
-            .seek(std::io::SeekFrom::Start(blob.offset.raw))
+            .seek(std::io::SeekFrom::Start(blob.offset.get()))
             .whatever("unable to seek to firmware region")?;
         std::io::copy(&mut source, &mut destination).whatever("unable to write raw firmware")?;
     }
@@ -242,7 +242,7 @@ fn compute_fs_size(root: PathBuf) -> BakeryResult<NumBlocks> {
     }
     size = size.max(NumBytes::new(64 * 1024 * 1024));
     // Add an overhead of 20% for filesystem metadata.
-    size += NumBytes::new(size.raw.div_ceil(5));
+    size += NumBytes::new(size.get().div_ceil(5));
     Ok(bytes_to_blocks(size))
 }
 

@@ -285,7 +285,7 @@ pub async fn start(
         config
             .disk_size
             .unwrap_or(NumBytes::gibibytes(40).into())
-            .raw
+            .get()
             .to_string(),
     ])
     .await

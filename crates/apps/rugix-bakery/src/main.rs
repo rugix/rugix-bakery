@@ -31,6 +31,9 @@ pub fn main() {
     } else {
         utils::emulation::mark_isolated();
     }
+    let _logging = si_observability::Initializer::new("RUGIX")
+        .stderr_writer(rugix_cli::StderrWriter::new)
+        .init();
     rugix_cli::CliBuilder::new().init();
     let result = utils::cancel::install_handler().and_then(|()| cli::run(cli::args::Args::parse()));
     rugix_cli::hide_status();

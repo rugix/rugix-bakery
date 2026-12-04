@@ -495,7 +495,7 @@ mod tests {
             ] {
                 image
                     .seek(SeekFrom::Start(
-                        table.blocks_to_bytes(table.partitions[index].start).raw,
+                        table.blocks_to_bytes(table.partitions[index].start).get(),
                     ))
                     .unwrap();
                 let mut bytes = vec![0; expected.len()];
@@ -505,7 +505,7 @@ mod tests {
             if secondary {
                 image
                     .seek(SeekFrom::Start(
-                        table.blocks_to_bytes(table.partitions[1].start).raw,
+                        table.blocks_to_bytes(table.partitions[1].start).get(),
                     ))
                     .unwrap();
                 let mut bytes = vec![1; 1024 * 1024];
