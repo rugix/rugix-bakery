@@ -96,6 +96,6 @@ record SquashfsOptions {
 }
 
 /// Partition type.
-#[rust(type = "::sidex::serde::Serde<::rugix_common::disk::PartitionType>")]
+#[rust(type = "::sidex::serde::Serde<::rugix_disk::PartitionType>")]
 #[json(type = "string")]
 opaque PartitionType

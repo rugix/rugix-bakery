@@ -50,7 +50,7 @@ pub fn artifact_hash(path: &Path) -> BakeryResult<String> {
         .spawn()
         .whatever("unable to start artifact hashing")?;
     let mut stdout = child.stdout.take().expect("stdout is piped");
-    rugix_tasks::block_on(async {
+    crate::utils::cancel::block_on(async {
         let mut hasher = Sha256::new();
         let mut buffer = [0u8; 65536];
         loop {
@@ -72,5 +72,5 @@ pub fn artifact_hash(path: &Path) -> BakeryResult<String> {
             reportify::bail!("unable to archive artifact for hashing");
         }
         Ok(hex::encode(hasher.finalize()))
-    })
+    })?
 }

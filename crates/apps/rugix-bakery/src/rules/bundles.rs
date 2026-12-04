@@ -37,8 +37,9 @@ pub fn sign_cms() -> BakeryResult<()> {
 
 /// Extract the metadata that a bundle signature must cover.
 pub fn prepare_signature() -> BakeryResult<()> {
-    let metadata = rugix_bundle::signed_metadata(Path::new("/run/rugix/bakery/work/inputs/bundle"))
-        .whatever("unable to read signed bundle metadata")?;
+    let metadata =
+        rugix_bundle::signature::signed_metadata(Path::new("/run/rugix/bakery/work/inputs/bundle"))
+            .whatever("unable to read signed bundle metadata")?;
     fs::write("/run/rugix/bakery/work/outputs/metadata", metadata)
         .whatever("unable to write signed bundle metadata")
 }
@@ -56,12 +57,12 @@ pub fn attach_signature() -> BakeryResult<()> {
         .whatever("unable to read signer certificate")?;
     let signed = rugix_pki::verify_cms_with_certificate(&signature, &certificate)
         .whatever("bundle signature does not verify with the signer certificate")?;
-    let metadata =
-        rugix_bundle::signed_metadata(bundle).whatever("unable to read signed bundle metadata")?;
+    let metadata = rugix_bundle::signature::signed_metadata(bundle)
+        .whatever("unable to read signed bundle metadata")?;
     if signed != metadata {
         bail!("bundle signature covers content other than the bundle metadata");
     }
-    rugix_bundle::add_bundle_signature(
+    rugix_bundle::signature::add_signature(
         bundle,
         signature,
         Path::new("/run/rugix/bakery/work/outputs/update.rugixb"),

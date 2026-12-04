@@ -6,8 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
 use reportify::{bail, ResultExt};
-use rugix_common::disk::{DiskId, PartitionTable};
-use rugix_common::utils::ascii_numbers;
+use rugix_disk::{DiskId, PartitionTable};
 use serde::Deserialize;
 
 use crate::config::images::ImageLayout;
@@ -34,16 +33,16 @@ pub fn image_layout() -> BakeryResult<()> {
         Path::new("/run/rugix/bakery/work/inputs/layer"),
     )?;
     if p.size != 0 {
-        if p.size % 512 != 0 || p.size < table.size().into_raw() {
+        if p.size % 512 != 0 || p.size < table.size().get() {
             bail!("configured image size is too small or not block-aligned");
         }
-        table.disk_size = (p.size / 512).into();
+        table.disk_size = byte_calc::NumBlocks::new(p.size / 512);
         table.validate().whatever("invalid explicit disk size")?;
     }
     let image = Path::new("/run/rugix/bakery/work/outputs/layout.img");
     File::create(image)
         .whatever("unable to create disk skeleton")?
-        .set_len(table.size().into_raw())
+        .set_len(table.size().get())
         .whatever("unable to size disk skeleton")?;
     table
         .write(image)
@@ -108,15 +107,15 @@ pub fn prepare_boot() -> BakeryResult<()> {
             DiskId::Gpt(_) => root
                 .gpt_id
                 .ok_or_else(|| reportify::whatever!("missing root partition GUID"))?
-                .to_hex_str(ascii_numbers::Case::Lower)
+                .to_hex_str(rugix_disk::gpt::Case::Lower)
                 .to_string(),
             _ => bail!("unsupported partition table"),
         };
         if matches!(p.target, Target::GenericGrubEfi) {
-            rugix_common::grub_patch_env(boot, partuuid)
+            rugix_boot::grub::patch_boot_env(boot, format!("PARTUUID={partuuid}"), true)
                 .whatever("unable to patch Grub boot environment")?;
         } else {
-            rugix_common::rpi_patch_boot(boot, format!("PARTUUID={partuuid}"))
+            rugix_boot::rpi::patch_boot(boot, format!("PARTUUID={partuuid}"), true)
                 .whatever("unable to patch Raspberry Pi boot configuration")?;
         }
     }
@@ -158,12 +157,12 @@ pub fn assemble_disk() -> BakeryResult<()> {
             .metadata()
             .whatever("unable to inspect filesystem image")?
             .len()
-            > table.blocks_to_bytes(partition.size).into_raw()
+            > table.blocks_to_bytes(partition.size).get()
         {
             bail!("filesystem exceeds partition {number}");
         }
         disk.seek(SeekFrom::Start(
-            table.blocks_to_bytes(partition.start).into_raw(),
+            table.blocks_to_bytes(partition.start).get(),
         ))
         .whatever("unable to seek to partition")?;
         std::io::copy(&mut image, &mut disk).whatever("unable to populate disk partition")?;

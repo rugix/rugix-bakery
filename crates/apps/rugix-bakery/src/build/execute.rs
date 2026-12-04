@@ -134,7 +134,7 @@ impl Executor {
                 results.push(BTreeMap::new());
                 continue;
             }
-            rugix_tasks::check_canceled();
+            crate::utils::cancel::check_canceled()?;
             let outputs = match task {
                 Task::Graph(task) => {
                     let inputs = self.artifacts.resolve_all(&task.inputs, &results)?;

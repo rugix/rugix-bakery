@@ -2,7 +2,7 @@ use std::path::Path;
 
 use reportify::ResultExt;
 
-use rugix_common::fsutils::copy_recursive;
+use crate::utils::fs::copy_recursive;
 
 use crate::{paths, BakeryResult};
 

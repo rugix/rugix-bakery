@@ -6,7 +6,6 @@ use std::{fmt, fs};
 
 use images::{Filesystem, PartitionTableType};
 use projects::ProjectConfig;
-use rugix_tasks::check_canceled;
 use serde::de::DeserializeOwned;
 
 use reportify::{whatever, ResultExt};
@@ -98,11 +97,11 @@ impl Filesystem {
     }
 }
 
-impl PartialEq<rugix_common::disk::PartitionTableType> for PartitionTableType {
-    fn eq(&self, other: &rugix_common::disk::PartitionTableType) -> bool {
+impl PartialEq<rugix_disk::PartitionTableType> for PartitionTableType {
+    fn eq(&self, other: &rugix_disk::PartitionTableType) -> bool {
         match (self, other) {
-            (PartitionTableType::Mbr, rugix_common::disk::PartitionTableType::Mbr) => true,
-            (PartitionTableType::Gpt, rugix_common::disk::PartitionTableType::Gpt) => true,
+            (PartitionTableType::Mbr, rugix_disk::PartitionTableType::Mbr) => true,
+            (PartitionTableType::Gpt, rugix_disk::PartitionTableType::Gpt) => true,
             _ => false,
         }
     }
@@ -121,7 +120,6 @@ pub fn load_config<T>(path: &Path) -> BakeryResult<T>
 where
     T: DeserializeOwned,
 {
-    check_canceled();
     parse_config(
         &fs::read_to_string(path)
             .whatever_with(|_| format!("unable to read configuration file {path:?}"))?,
@@ -144,7 +142,6 @@ pub fn load_json<T>(path: &Path) -> BakeryResult<T>
 where
     T: DeserializeOwned,
 {
-    check_canceled();
     serde_json::from_str(
         &fs::read_to_string(path)
             .whatever_with(|_| format!("unable to read JSON file {path:?}"))?,

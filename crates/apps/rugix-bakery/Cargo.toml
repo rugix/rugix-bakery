@@ -29,6 +29,7 @@ url = { version = "2.4.0", features = ["serde"] }
 uuid = { version = "1.8.0", features = ["v4", "v5"] }
 zeroize.workspace = true
 
+ctrlc.workspace = true
 nix = { workspace = true, features = ["signal"] }
 tokio.workspace = true
 tracing.workspace = true
@@ -39,13 +40,14 @@ sidex.workspace = true
 byte-calc.workspace = true
 reportify.workspace = true
 
-rugix-tasks.workspace = true
-rugix-fs.workspace = true
 rugix-cli.workspace = true
-rugix-common.workspace = true
+rugix-boot.workspace = true
+rugix-disk.workspace = true
+rugix-fs.workspace = true
 rugix-bundle.workspace = true
 rugix-pki.workspace = true
 si-crypto-hashes.workspace = true
+si-observability.workspace = true
 serde_json = { workspace = true, features = ["raw_value"] }
 rugix-version.workspace = true
 rugix-isolator.workspace = true

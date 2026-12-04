@@ -164,10 +164,5 @@ impl ProjectLoader {
 }
 
 fn local_id_from_bytes(bytes: &[u8]) -> LocalProjectId {
-    LocalProjectId(
-        HashAlgorithm::Sha256
-            .hash::<Arc<[u8]>>(bytes)
-            .raw_hex_string()[..10]
-            .into(),
-    )
+    LocalProjectId(HashAlgorithm::Sha256.hash(bytes).to_hex()[..10].into())
 }
