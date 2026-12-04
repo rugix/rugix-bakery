@@ -35,6 +35,8 @@ pub fn main() {
         .stderr_writer(rugix_cli::StderrWriter::new)
         .init();
     rugix_cli::CliBuilder::new().init();
+    // Commands spawn subprocesses with Tokio outside of asynchronous code.
+    let _runtime = utils::cancel::enter_runtime();
     let result = utils::cancel::install_handler().and_then(|()| cli::run(cli::args::Args::parse()));
     rugix_cli::hide_status();
     rugix_cli::force_redraw();

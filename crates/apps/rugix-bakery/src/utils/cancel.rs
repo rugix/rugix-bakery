@@ -31,6 +31,14 @@ static RUNTIME: LazyLock<Runtime> = LazyLock::new(|| {
         .expect("the Tokio runtime is built only with valid options")
 });
 
+/// Make the runtime the context of the calling thread until the guard is dropped.
+///
+/// Spawning subprocesses and tasks with Tokio requires a runtime context, also outside
+/// of [`block_on`].
+pub fn enter_runtime() -> tokio::runtime::EnterGuard<'static> {
+    RUNTIME.enter()
+}
+
 /// Cancel the command when the user presses Ctrl-C.
 pub fn install_handler() -> BakeryResult<()> {
     ctrlc::set_handler(|| {
@@ -76,5 +84,18 @@ pub fn block_on<F: Future>(future: F) -> BakeryResult<F::Output> {
     match output {
         Some(output) => Ok(output),
         None => bail!("command has been canceled"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{block_on, enter_runtime};
+
+    /// Verifies that subprocesses spawned outside of `block_on` find the runtime.
+    #[test]
+    fn subprocesses_spawn_in_the_entered_runtime() {
+        let _runtime = enter_runtime();
+        let mut child = tokio::process::Command::new("true").spawn().unwrap();
+        assert!(block_on(child.wait()).unwrap().unwrap().success());
     }
 }
