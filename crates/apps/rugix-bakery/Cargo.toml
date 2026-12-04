@@ -47,6 +47,7 @@ rugix-fs.workspace = true
 rugix-bundle.workspace = true
 rugix-pki.workspace = true
 si-crypto-hashes.workspace = true
+si-observability.workspace = true
 serde_json = { workspace = true, features = ["raw_value"] }
 rugix-version.workspace = true
 rugix-isolator.workspace = true

@@ -7,10 +7,10 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-use byte_calc::NumBytes;
+use byte_calc::{NumBlocks, NumBytes};
 use reportify::{bail, ResultExt};
 use rugix_disk::gpt::{gpt_types, Guid, GPT_DEFAULT_TABLE_LENGTH, GPT_TABLE_BLOCKS};
-use rugix_disk::{DiskId, NumBlocks, Partition, PartitionTable, DEFAULT_BLOCK_SIZE};
+use rugix_disk::{DiskId, Partition, PartitionTable, DEFAULT_BLOCK_SIZE};
 use sha2::{Digest, Sha256};
 
 use crate::config::images::{ImageLayout, PartitionTableType};
@@ -66,7 +66,7 @@ pub fn image_gpt(
         .create_new(true)
         .open(image_path)
         .whatever("unable to create disk image")?
-        .set_len(table.size().raw)
+        .set_len(table.size().get())
         .whatever("unable to size disk image")?;
     table.write(image_path).whatever("unable to write GPT")?;
     let image = fs::OpenOptions::new()
@@ -84,7 +84,7 @@ pub fn image_gpt(
             &source,
             0,
             &image,
-            table.blocks_to_bytes(partition.start).raw,
+            table.blocks_to_bytes(partition.start).get(),
             *length,
         )
         .whatever_with(|_| format!("unable to copy partition {}", partition.number))?;
@@ -125,20 +125,17 @@ fn partition_table(
     }
     let explicit_blocks = size
         .map(|size| -> BakeryResult<u64> {
-            if size.raw % DEFAULT_BLOCK_SIZE != 0 {
+            if size.get() % DEFAULT_BLOCK_SIZE != 0 {
                 bail!("disk size must be a multiple of {DEFAULT_BLOCK_SIZE} bytes");
             }
-            let blocks = size.raw / DEFAULT_BLOCK_SIZE;
-            if blocks < 2 * GPT_TABLE_BLOCKS.into_raw() + 1 {
+            let blocks = size.get() / DEFAULT_BLOCK_SIZE;
+            if blocks < 2 * GPT_TABLE_BLOCKS.get() + 1 {
                 bail!("disk size is too small for GPT metadata");
             }
             Ok(blocks)
         })
         .transpose()?;
-    let mut table = PartitionTable::new(
-        DiskId::Gpt(Guid::from_bytes([0; 16])),
-        NumBlocks::from_raw(0),
-    );
+    let mut table = PartitionTable::new(DiskId::Gpt(Guid::from_bytes([0; 16])), NumBlocks::new(0));
     let mut next_start = ALIGNMENT;
     let specifications = layout.partitions.as_deref().unwrap_or_default();
     if specifications.len() as u64 > GPT_DEFAULT_TABLE_LENGTH {
@@ -155,7 +152,7 @@ fn partition_table(
         let capacity = specification
             .size
             .as_ref()
-            .map(|size| size.raw)
+            .map(|size| size.get())
             .or_else(|| artifacts.get(&number).copied())
             .ok_or_else(|| reportify::whatever!("partition {number} needs a size or an artifact"))?
             .div_ceil(DEFAULT_BLOCK_SIZE);
@@ -184,8 +181,8 @@ fn partition_table(
         }
         table.partitions.push(Partition {
             number,
-            start: NumBlocks::from_raw(next_start),
-            size: NumBlocks::from_raw(capacity),
+            start: NumBlocks::new(next_start),
+            size: NumBlocks::new(capacity),
             ty,
             name: specification.name.as_ref().map(ToString::to_string),
             gpt_id: None,
@@ -200,10 +197,10 @@ fn partition_table(
             let end = table
                 .partitions
                 .last()
-                .map(|partition| partition.end().into_raw())
+                .map(|partition| partition.end().get())
                 .unwrap_or(ALIGNMENT);
             align(
-                end.checked_add(GPT_TABLE_BLOCKS.into_raw())
+                end.checked_add(GPT_TABLE_BLOCKS.get())
                     .ok_or_else(|| reportify::whatever!("disk geometry overflow"))?,
             )?
         }
@@ -220,8 +217,8 @@ fn partition_table(
     seed.update(disk_blocks.to_le_bytes());
     for partition in &table.partitions {
         seed.update([partition.number]);
-        seed.update(partition.start.into_raw().to_le_bytes());
-        seed.update(partition.size.into_raw().to_le_bytes());
+        seed.update(partition.start.get().to_le_bytes());
+        seed.update(partition.size.get().to_le_bytes());
     }
     let disk_id = derived_guid(&seed.finalize(), 0);
     table.disk_id = DiskId::Gpt(disk_id);
@@ -231,7 +228,7 @@ fn partition_table(
             partition.number,
         ));
     }
-    table.disk_size = NumBlocks::from_raw(disk_blocks);
+    table.disk_size = NumBlocks::new(disk_blocks);
     table.validate().whatever("invalid disk layout")?;
     Ok(table)
 }

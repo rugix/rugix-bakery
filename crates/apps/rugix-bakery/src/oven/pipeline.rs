@@ -167,7 +167,7 @@ impl Pipeline {
                         .image
                         .as_ref()
                         .and_then(|image| image.size)
-                        .map_or(0, |size| size.raw),
+                        .map_or(0, |size| size.get()),
                 )?,
             )]),
         )?;
@@ -209,7 +209,7 @@ impl Pipeline {
                 None => directory(BTreeMap::new()),
             };
             let mut parameters = BTreeMap::new();
-            let capacity = table.blocks_to_bytes(partition.size).raw;
+            let capacity = table.blocks_to_bytes(partition.size).get();
             let name = match filesystem {
                 Filesystem::Ext4(options) => {
                     parameters.insert("size".into(), integer(capacity)?);

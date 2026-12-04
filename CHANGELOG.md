@@ -13,6 +13,9 @@
   systemd-boot 252 or later in `core/prepare-efi-esp`. Older releases ignore
   key enrollment.
 
+- `RUGIX_LOG_FORMAT=full` adds timestamps and span fields to log output.
+  Colors follow the `NO_COLOR` and `CLICOLOR` conventions.
+
 ## Version 0.9.6
 
 - Add opt-in persistent rule cache directories through `uses-cache-dir` and

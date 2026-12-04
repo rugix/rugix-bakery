@@ -33,16 +33,16 @@ pub fn image_layout() -> BakeryResult<()> {
         Path::new("/run/rugix/bakery/work/inputs/layer"),
     )?;
     if p.size != 0 {
-        if p.size % 512 != 0 || p.size < table.size().raw {
+        if p.size % 512 != 0 || p.size < table.size().get() {
             bail!("configured image size is too small or not block-aligned");
         }
-        table.disk_size = (p.size / 512).into();
+        table.disk_size = byte_calc::NumBlocks::new(p.size / 512);
         table.validate().whatever("invalid explicit disk size")?;
     }
     let image = Path::new("/run/rugix/bakery/work/outputs/layout.img");
     File::create(image)
         .whatever("unable to create disk skeleton")?
-        .set_len(table.size().raw)
+        .set_len(table.size().get())
         .whatever("unable to size disk skeleton")?;
     table
         .write(image)
@@ -157,12 +157,14 @@ pub fn assemble_disk() -> BakeryResult<()> {
             .metadata()
             .whatever("unable to inspect filesystem image")?
             .len()
-            > table.blocks_to_bytes(partition.size).raw
+            > table.blocks_to_bytes(partition.size).get()
         {
             bail!("filesystem exceeds partition {number}");
         }
-        disk.seek(SeekFrom::Start(table.blocks_to_bytes(partition.start).raw))
-            .whatever("unable to seek to partition")?;
+        disk.seek(SeekFrom::Start(
+            table.blocks_to_bytes(partition.start).get(),
+        ))
+        .whatever("unable to seek to partition")?;
         std::io::copy(&mut image, &mut disk).whatever("unable to populate disk partition")?;
     }
     Ok(())
