@@ -48,7 +48,7 @@ else:
     for name in names:
         if name == os.environ.get("MISSING_SBOM"):
             continue
-        base = Path(".") if name in ["rugix-bakery", "rugix-isolate"] else Path("repos/rugix")
+        base = Path(".") if name in ["rugix-bakery", "rugix-isolate", "rugix-util"] else Path("repos/rugix")
         output = base / "crates/apps" / name
         output.mkdir(parents=True, exist_ok=True)
         (output / (name + ".cdx.json")).write_text('{"bomFormat":"CycloneDX"}')

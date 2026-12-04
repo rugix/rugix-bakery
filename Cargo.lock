@@ -3031,7 +3031,6 @@ name = "rugix-bundle"
 version = "0.1.0"
 dependencies = [
  "byte-calc",
- "console 0.15.11",
  "flume",
  "hashbrown 0.15.5",
  "rcgen",
@@ -3055,9 +3054,9 @@ dependencies = [
 name = "rugix-bundler"
 version = "0.1.0"
 dependencies = [
+ "byte-calc",
  "bytes",
  "clap",
- "cms",
  "console 0.15.11",
  "jsonschema",
  "reportify",
