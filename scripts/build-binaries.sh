@@ -5,7 +5,7 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 RUGIX_GIT_VERSION="${RUGIX_GIT_VERSION:-$(git describe --tags --always)}"
 export RUGIX_GIT_VERSION
 
-binaries=(rugix-bakery rugix-isolate rugix-bundler rugix-ctrl rugix-util)
+binaries=(rugix-bakery rugix-isolate rugix-bundler rugix-ctrl)
 bin_args=()
 for bin in "${binaries[@]}"; do
     bin_args+=(--bin "${bin}")

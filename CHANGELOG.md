@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Remove the `rugix-util` debugging CLI from build containers and binary archives.
 - Update the bundled Rugix Ctrl and Rugix Bundler to Rugix 1.5.1.
   `core/sign-bundle-rugix` accepts ML-DSA signatures from replacement signers,
   and Rugix Bundler writes bundles to bare output file names.
