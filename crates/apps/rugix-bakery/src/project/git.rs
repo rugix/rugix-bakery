@@ -78,10 +78,10 @@ pub fn check_out_git_source(
             break 'parsing resolve_rev(&env, rev)?;
         }
 
-        rev_parse(&env, "refs/remotes/origin/HEAD^{{commit}}")?
+        rev_parse(&env, "refs/remotes/origin/HEAD^{commit}")?
     };
 
-    let head = rev_parse(&env, "HEAD^{{commit}}")?;
+    let head = rev_parse(&env, "HEAD^{commit}")?;
     if head != commit {
         run!(env, ["git", "checkout", commit]).whatever("error checking out commit")?;
     }
