@@ -116,6 +116,10 @@ rugix-pki = { path = "repos/rugix/crates/libs/rugix-pki" }
 # Bakery-specific crates.
 rugix-isolator = { path = "crates/libs/rugix-isolator" }
 
+[workspace.lints.rust]
+# Rugix's `trusted_calls` lint sets `dylint_lib` when it checks the Rugix workspace.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(dylint_lib, values("trusted_calls"))'] }
+
 [workspace.lints.clippy]
 needless_borrows_for_generic_args = "allow"
 new_without_default = "allow"

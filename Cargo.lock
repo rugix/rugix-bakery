@@ -2980,6 +2980,7 @@ name = "rugix-admission"
 version = "0.1.0"
 dependencies = [
  "reportify",
+ "rugix-authorization",
  "rugix-component-set",
  "serde",
  "sidex",
@@ -2992,8 +2993,6 @@ name = "rugix-authorization"
 version = "0.1.0"
 dependencies = [
  "reportify",
- "rugix-admission",
- "rugix-bundle-core",
  "si-crypto-hashes",
 ]
 
@@ -3070,6 +3069,7 @@ dependencies = [
  "rcgen",
  "reportify",
  "rugix-admission",
+ "rugix-authorization",
  "rugix-bundle-core",
  "rugix-chunker",
  "rugix-fs",
@@ -3098,6 +3098,7 @@ dependencies = [
  "rcgen",
  "reportify",
  "rugix-admission",
+ "rugix-authorization",
  "rugix-chunker",
  "rugix-pki",
  "serde",
