@@ -200,6 +200,31 @@ def test_system_compression_override_matches_configuration(
     assert digest(output / "system.rugixb") == uncompressed
 
 
+def test_bundle_records_version_and_products(
+    env_project: BakeryBuilder, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """`--bundle-version` and the configured products reach the bundle header."""
+    project = env_project.project_dir
+    prepare(project)
+    config = project / "rugix-bakery.toml"
+    config.write_text(
+        config.read_text() + '\n[systems.device.bundle]\nproducts = ["acme-gateway"]\n'
+    )
+    env_project.run(["bake", "system", "device", "--bundle-version", "1.2.0", *RELEASE])
+    capfd.readouterr()
+    env_project.run(["bundler", "inspect", "build/device/system.rugixb"])
+    inspected = capfd.readouterr().out
+    assert "Version: 1.2.0" in inspected
+    assert "Products: acme-gateway" in inspected
+    # Without the predefined bundle, no bundle would record the version.
+    config.write_text(config.read_text() + "enabled = false\n")
+    with pytest.raises(subprocess.CalledProcessError):
+        env_project.run(
+            ["bake", "system", "device", "--bundle-version", "1.3.0", *RELEASE]
+        )
+    assert "--bundle-version requires" in capfd.readouterr().err
+
+
 def test_default_source_date_survives_noop_builds(
     env_project: BakeryBuilder,
     capfd: pytest.CaptureFixture[str],

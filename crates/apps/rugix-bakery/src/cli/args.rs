@@ -198,6 +198,10 @@ pub enum BakeCommand {
         /// Disable compression of the predefined pipeline's bundle.
         #[clap(long)]
         disable_compression: bool,
+        /// Version of the system, recorded in the predefined pipeline's bundle for
+        /// rollback protection.
+        #[clap(long, value_name = "VERSION")]
+        bundle_version: Option<String>,
         #[clap(flatten)]
         release: ReleaseInfoArgs,
         #[clap(long)]

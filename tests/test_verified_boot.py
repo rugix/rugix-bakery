@@ -239,6 +239,7 @@ def test_signing_reproducibility(env_project: BakeryBuilder, kind: str) -> None:
         (project / "bundle.toml").write_text(
             'update-type = "full"\n[[payloads]]\nfilename = "data"\n'
             'delivery = { type = "slot", slot = "system" }\n'
+            'block-encoding = { chunker = "fixed-64" }\n'
         )
         (project / "bundle-rule.toml").write_text(
             'uses = "core/bundle-rugix"\ninputs.manifest = { path = "bundle.toml" }\n'

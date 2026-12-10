@@ -2976,6 +2976,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "rugix-admission"
+version = "0.1.0"
+dependencies = [
+ "reportify",
+ "rugix-component-set",
+ "serde",
+ "sidex",
+ "sidex-build-rs",
+ "tracing",
+]
+
+[[package]]
+name = "rugix-authorization"
+version = "0.1.0"
+dependencies = [
+ "reportify",
+ "rugix-admission",
+ "rugix-bundle-core",
+ "si-crypto-hashes",
+]
+
+[[package]]
 name = "rugix-bakery"
 version = "0.1.0"
 dependencies = [
@@ -3039,11 +3061,16 @@ dependencies = [
 name = "rugix-bundle"
 version = "0.1.0"
 dependencies = [
+ "aws-lc-rs",
  "byte-calc",
  "flume",
  "hashbrown 0.15.5",
+ "hex",
+ "pem-rfc7468 0.7.0",
  "rcgen",
  "reportify",
+ "rugix-admission",
+ "rugix-bundle-core",
  "rugix-chunker",
  "rugix-fs",
  "rugix-pki",
@@ -3057,6 +3084,31 @@ dependencies = [
  "toml 1.1.8+spec-1.1.0",
  "tracing",
  "xz2",
+ "zeroize",
+]
+
+[[package]]
+name = "rugix-bundle-core"
+version = "0.1.0"
+dependencies = [
+ "aws-lc-rs",
+ "byte-calc",
+ "hex",
+ "pem-rfc7468 0.7.0",
+ "rcgen",
+ "reportify",
+ "rugix-admission",
+ "rugix-chunker",
+ "rugix-pki",
+ "serde",
+ "si-crypto-hashes",
+ "sidex",
+ "sidex-build-rs",
+ "thiserror 2.0.19",
+ "toml 1.1.8+spec-1.1.0",
+ "tracing",
+ "xz2",
+ "zeroize",
 ]
 
 [[package]]
@@ -3079,6 +3131,7 @@ dependencies = [
  "serde_yaml_ng",
  "si-crypto-hashes",
  "si-observability",
+ "sidex",
  "tar",
  "tempfile",
  "toml 1.1.8+spec-1.1.0",
@@ -3131,8 +3184,11 @@ dependencies = [
  "libc",
  "nix 0.29.0",
  "reportify",
+ "rugix-admission",
+ "rugix-authorization",
  "rugix-boot",
  "rugix-bundle",
+ "rugix-bundle-core",
  "rugix-cli",
  "rugix-component-set",
  "rugix-disk",
@@ -3637,9 +3693,9 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.151"
+version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c841b55ecdae098c80dcae9cf767f6f8a0c2cdb3416bbef72181df4d0fe73f14"
+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
  "itoa",
  "memchr",

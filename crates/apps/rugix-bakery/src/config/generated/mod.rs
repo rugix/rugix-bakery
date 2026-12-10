@@ -11209,7 +11209,7 @@ pub mod systems {
             ::sidex::serde::deserialize(deserializer)
         }
     }
-    #[doc = "Bundle encoding for the predefined pipeline.\n"]
+    #[doc = "Bundle of the predefined pipeline.\n"]
     #[derive(Clone, Debug)]
     pub struct SystemBundleConfig {
         #[doc = "Include an update bundle. Defaults to true for supported targets and false otherwise.\n"]
@@ -11218,10 +11218,12 @@ pub mod systems {
         pub compression: ::std::option::Option<bool>,
         #[doc = "Bundle payload chunking algorithm. Defaults to casync-64.\n"]
         pub chunker: ::std::option::Option<super::foreign::ChunkerAlgorithm>,
+        #[doc = "Products that the bundle is built for.\n\nDevices with a configured product refuse system bundles that do not list it.\n"]
+        pub products: ::std::option::Option<::sidex::types::Seq<::sidex::types::Str>>,
     }
     #[automatically_derived]
     impl ::sidex::Shaped for SystemBundleConfig {
-        const SHAPE : & 'static :: sidex :: Shape = & :: sidex :: Shape :: new ("::rugix_bakery::systems::SystemBundleConfig" , :: sidex :: shape :: ShapeKind :: Record (:: sidex :: shape :: RecordShape :: new (& [:: sidex :: shape :: FieldShape :: new ("enabled" , :: sidex :: shape :: shape_of :: < bool > ,) . with_docs ("Include an update bundle. Defaults to true for supported targets and false otherwise.\n") . optional () , :: sidex :: shape :: FieldShape :: new ("compression" , :: sidex :: shape :: shape_of :: < bool > ,) . with_docs ("Compress bundle payloads. Defaults to true.\n") . optional () , :: sidex :: shape :: FieldShape :: new ("chunker" , :: sidex :: shape :: shape_of :: < super :: foreign :: ChunkerAlgorithm > ,) . with_docs ("Bundle payload chunking algorithm. Defaults to casync-64.\n") . optional ()]))) . with_docs ("Bundle encoding for the predefined pipeline.\n") . with_attrs (& [:: sidex :: shape :: Attr :: List { path : "json" , args : & [:: sidex :: shape :: Attr :: Assign { path : "rename_all" , value : :: sidex :: shape :: AttrValue :: String ("kebab-case") }] }]) ;
+        const SHAPE : & 'static :: sidex :: Shape = & :: sidex :: Shape :: new ("::rugix_bakery::systems::SystemBundleConfig" , :: sidex :: shape :: ShapeKind :: Record (:: sidex :: shape :: RecordShape :: new (& [:: sidex :: shape :: FieldShape :: new ("enabled" , :: sidex :: shape :: shape_of :: < bool > ,) . with_docs ("Include an update bundle. Defaults to true for supported targets and false otherwise.\n") . optional () , :: sidex :: shape :: FieldShape :: new ("compression" , :: sidex :: shape :: shape_of :: < bool > ,) . with_docs ("Compress bundle payloads. Defaults to true.\n") . optional () , :: sidex :: shape :: FieldShape :: new ("chunker" , :: sidex :: shape :: shape_of :: < super :: foreign :: ChunkerAlgorithm > ,) . with_docs ("Bundle payload chunking algorithm. Defaults to casync-64.\n") . optional () , :: sidex :: shape :: FieldShape :: new ("products" , :: sidex :: shape :: shape_of :: < :: sidex :: types :: Seq < :: sidex :: types :: Str , > > ,) . with_docs ("Products that the bundle is built for.\n\nDevices with a configured product refuse system bundles that do not list it.\n") . optional ()]))) . with_docs ("Bundle of the predefined pipeline.\n") . with_attrs (& [:: sidex :: shape :: Attr :: List { path : "json" , args : & [:: sidex :: shape :: Attr :: Assign { path : "rename_all" , value : :: sidex :: shape :: AttrValue :: String ("kebab-case") }] }]) ;
     }
     #[automatically_derived]
     impl ::sidex::Encode for SystemBundleConfig {
@@ -11249,6 +11251,10 @@ pub mod systems {
                     .chunker
                     .as_ref()
                     .map(|value| ::sidex::Encode::encode(value)),
+                3usize => self
+                    .products
+                    .as_ref()
+                    .map(|value| ::sidex::Encode::encode(value)),
                 _ => ::std::option::Option::None,
             }
         }
@@ -11262,6 +11268,8 @@ pub mod systems {
             let mut __field_0 = ::std::option::Option::<bool>::None;
             let mut __field_1 = ::std::option::Option::<bool>::None;
             let mut __field_2 = ::std::option::Option::<super::foreign::ChunkerAlgorithm>::None;
+            let mut __field_3 =
+                ::std::option::Option::<::sidex::types::Seq<::sidex::types::Str>>::None;
             decoder.record(<Self as ::sidex::Shaped>::SHAPE, &mut |index, decoder| {
                 match index {
                     0usize => {
@@ -11277,6 +11285,13 @@ pub mod systems {
                             <super::foreign::ChunkerAlgorithm as ::sidex::Decode>::decode(decoder)?,
                         )
                     }
+                    3usize => {
+                        __field_3 = ::std::option::Option::Some(<::sidex::types::Seq<
+                            ::sidex::types::Str,
+                        > as ::sidex::Decode>::decode(
+                            decoder
+                        )?)
+                    }
                     _ => {}
                 }
                 ::std::result::Result::Ok(())
@@ -11285,6 +11300,7 @@ pub mod systems {
                 enabled: __field_0,
                 compression: __field_1,
                 chunker: __field_2,
+                products: __field_3,
             })
         }
     }
@@ -11295,6 +11311,7 @@ pub mod systems {
                 enabled: ::std::default::Default::default(),
                 compression: ::std::default::Default::default(),
                 chunker: ::std::default::Default::default(),
+                products: ::std::default::Default::default(),
             }
         }
         #[doc = "Sets the value of `enabled`."]
@@ -11331,6 +11348,22 @@ pub mod systems {
             chunker: ::std::option::Option<super::foreign::ChunkerAlgorithm>,
         ) -> Self {
             self.chunker = chunker;
+            self
+        }
+        #[doc = "Sets the value of `products`."]
+        pub fn set_products(
+            &mut self,
+            products: ::std::option::Option<::sidex::types::Seq<::sidex::types::Str>>,
+        ) -> &mut Self {
+            self.products = products;
+            self
+        }
+        #[doc = "Sets the value of `products`."]
+        pub fn with_products(
+            mut self,
+            products: ::std::option::Option<::sidex::types::Seq<::sidex::types::Str>>,
+        ) -> Self {
+            self.products = products;
             self
         }
     }

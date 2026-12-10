@@ -88,20 +88,28 @@ pub fn bake_system(
         bail!("options and bundle require target or image");
     }
     if !standard
-        && bundle_options.is_some_and(|opts| opts.disable_compression || opts.chunker.is_some())
+        && bundle_options.is_some_and(|opts| {
+            opts.disable_compression || opts.chunker.is_some() || opts.bundle_version.is_some()
+        })
     {
-        bail!("--disable-compression and --chunker require a system with target or image; configure bundle encoding in the system's rules instead");
+        bail!("--disable-compression, --chunker, and --bundle-version require a system with target or image; configure the bundle in the system's rules instead");
     }
     let configured = system_config.bundle.as_ref();
     let mut resolved = BundleOpts {
         disable_compression: configured.and_then(|b| b.compression) == Some(false),
         chunker: configured.and_then(|bundle| bundle.chunker.clone()),
+        bundle_version: None,
+        products: configured
+            .and_then(|bundle| bundle.products.as_ref())
+            .map(|products| products.iter().map(|product| product.to_string()).collect())
+            .unwrap_or_default(),
     };
     if let Some(overrides) = bundle_options {
         resolved.disable_compression |= overrides.disable_compression;
         if overrides.chunker.is_some() {
             resolved.chunker = overrides.chunker.clone();
         }
+        resolved.bundle_version = overrides.bundle_version.clone();
     }
     let supports_bundle = matches!(
         system_config.target,
@@ -112,6 +120,10 @@ pub fn bake_system(
         .unwrap_or(supports_bundle);
     if bundle_enabled && !supports_bundle {
         bail!("bundle.enabled = true requires a target that supports bundles (generic-grub-efi, rpi-tryboot, rpi-uboot, or bsp)");
+    }
+    // A version that no bundle records would leave a published bundle without it.
+    if !bundle_enabled && resolved.bundle_version.is_some() {
+        bail!("--bundle-version requires the predefined pipeline's bundle, which bundle.enabled = false disables");
     }
     let bundle_options = bundle_enabled.then_some(&resolved);
     info!("baking system `{system}`");
@@ -397,15 +409,38 @@ pub struct BundleOpts {
     /// Use a specific chunking algorithm.
     #[clap(long)]
     chunker: Option<ChunkerAlgorithm>,
+    /// Version of the system, recorded in the bundle for rollback protection.
+    #[clap(long, value_name = "VERSION")]
+    bundle_version: Option<String>,
+    /// Products of the bundle, from the system's configuration.
+    #[clap(skip)]
+    products: Vec<String>,
 }
 
 impl BundleOpts {
-    /// Override only the compression of the configured bundle.
-    pub fn uncompressed() -> Self {
-        Self {
-            disable_compression: true,
+    /// Override the compression and version of the configured bundle.
+    ///
+    /// Returns `None` if neither is overridden.
+    pub fn overrides(disable_compression: bool, bundle_version: Option<String>) -> Option<Self> {
+        (disable_compression || bundle_version.is_some()).then(|| Self {
+            disable_compression,
             chunker: None,
-        }
+            bundle_version,
+            products: Vec::new(),
+        })
+    }
+
+    /// Record the version and products in a bundle manifest.
+    fn identify(&self, manifest: BundleManifest) -> BundleManifest {
+        let products = (!self.products.is_empty()).then(|| {
+            self.products
+                .iter()
+                .map(|product| product.as_str().into())
+                .collect()
+        });
+        manifest
+            .with_version(self.bundle_version.as_deref().map(Into::into))
+            .with_products(products)
     }
 
     pub fn chunker_algorithm(&self) -> ChunkerAlgorithm {
@@ -448,7 +483,10 @@ fn standard_bundle_config(opts: &BundleOpts, system_partition: u32) -> BundleMan
             ))
         })
         .collect::<Vec<_>>();
-    manifest::BundleManifest::new(manifest::UpdateType::Full, payloads.into())
+    opts.identify(manifest::BundleManifest::new(
+        manifest::UpdateType::Full,
+        payloads.into(),
+    ))
 }
 
 fn bsp_bundle_config(system_path: &Path, opts: &BundleOpts) -> BakeryResult<BundleManifest> {
@@ -498,10 +536,10 @@ fn bsp_bundle_config(system_path: &Path, opts: &BundleOpts) -> BakeryResult<Bund
         })
         .collect::<BakeryResult<_>>()?;
 
-    Ok(manifest::BundleManifest::new(
+    Ok(opts.identify(manifest::BundleManifest::new(
         manifest::UpdateType::Full,
         payloads,
-    ))
+    )))
 }
 
 /// Published artifacts needed by a command.

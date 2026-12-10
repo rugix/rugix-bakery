@@ -17,13 +17,15 @@ pub fn run(args: &args::Args, cmd: &args::BakeCommand) -> BakeryResult<()> {
             artifact,
             output,
             disable_compression,
+            bundle_version,
             release,
             source_date,
             params,
             mixins,
         } => {
             let overrides = oven::load_parameter_overrides(&params.param_files)?;
-            let bundle_overrides = disable_compression.then(oven::BundleOpts::uncompressed);
+            let bundle_overrides =
+                oven::BundleOpts::overrides(*disable_compression, bundle_version.clone());
             let output = output
                 .clone()
                 .unwrap_or_else(|| Path::new("build").join(system));
