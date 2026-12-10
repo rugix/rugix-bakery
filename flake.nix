@@ -57,6 +57,7 @@
               pkgsCross.aarch64-multiplatform-musl.stdenv.cc
               # Unit tests of Rugix's delta updates run `xdelta3`.
               xdelta
+              util-linux
             ];
           };
         }
