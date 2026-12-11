@@ -19,7 +19,7 @@ record SystemConfig {
     rules?: [string: RuleInvocation],
     /// Published file names and artifact sources.
     outputs?: [string: ArtifactSource],
-    /// Predefined pipeline bundle encoding.
+    /// Update bundle metadata and predefined pipeline encoding.
     bundle?: SystemBundleConfig,
     /// Additional options.
     options?: SystemOptions,
@@ -70,7 +70,7 @@ record SystemImageConfig {
      layout?: ImageLayout,
 }
 
-/// Bundle of the predefined pipeline.
+/// Update bundle settings. Encoding and enabling apply to the predefined pipeline.
 #[json(rename_all = "kebab-case")]
 record SystemBundleConfig {
     /// Include an update bundle. Defaults to true for supported targets and false otherwise.

@@ -10,4 +10,8 @@ record BuildContext {
     source_date_epoch: u64,
     release_id: string,
     release_version: string,
+    /// Explicit system version to record in an update bundle, when specified.
+    system_version?: string,
+    /// Products configured for the system's update bundle.
+    bundle_products?: [string],
 }

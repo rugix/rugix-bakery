@@ -51,4 +51,7 @@ rules.bundle-signer.secrets.key = { path = "keys/bundle.key" }
 ```
 
 Bakery supplies the built layer's `rootfs`, `boot`, and `config` trees. Run
-`./run-bakery bake system rpi --release-version v1`.
+`./run-bakery bake system rpi --system-version 1`.
+Bakery records the version in the signed bundle for rollback protection.
+If your devices enforce a product, list that product under
+`[systems.rpi.bundle]` using `products`.

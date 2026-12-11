@@ -1280,6 +1280,10 @@ pub mod build_context {
         pub release_id: ::sidex::types::Str,
         #[doc = ""]
         pub release_version: ::sidex::types::Str,
+        #[doc = "Explicit system version to record in an update bundle, when specified.\n"]
+        pub system_version: ::std::option::Option<::sidex::types::Str>,
+        #[doc = "Products configured for the system's update bundle.\n"]
+        pub bundle_products: ::std::option::Option<::sidex::types::Seq<::sidex::types::Str>>,
     }
     #[automatically_derived]
     impl ::sidex::Shaped for BuildContext {
@@ -1309,6 +1313,22 @@ pub mod build_context {
                     ::sidex::shape::shape_of::<::sidex::types::Str>,
                 )
                 .json_name("release-version"),
+                ::sidex::shape::FieldShape::new(
+                    "system_version",
+                    ::sidex::shape::shape_of::<::sidex::types::Str>,
+                )
+                .with_docs(
+                    "Explicit system version to record in an update bundle, when specified.\n",
+                )
+                .optional()
+                .json_name("system-version"),
+                ::sidex::shape::FieldShape::new(
+                    "bundle_products",
+                    ::sidex::shape::shape_of::<::sidex::types::Seq<::sidex::types::Str>>,
+                )
+                .with_docs("Products configured for the system's update bundle.\n")
+                .optional()
+                .json_name("bundle-products"),
             ])),
         )
         .with_docs("Release metadata exposed as the context artifact during image assembly.\n")
@@ -1343,6 +1363,14 @@ pub mod build_context {
                 4usize => {
                     ::std::option::Option::Some(::sidex::Encode::encode(&self.release_version))
                 }
+                5usize => self
+                    .system_version
+                    .as_ref()
+                    .map(|value| ::sidex::Encode::encode(value)),
+                6usize => self
+                    .bundle_products
+                    .as_ref()
+                    .map(|value| ::sidex::Encode::encode(value)),
                 _ => ::std::option::Option::None,
             }
         }
@@ -1358,6 +1386,9 @@ pub mod build_context {
             let mut __field_2 = ::std::option::Option::<u64>::None;
             let mut __field_3 = ::std::option::Option::<::sidex::types::Str>::None;
             let mut __field_4 = ::std::option::Option::<::sidex::types::Str>::None;
+            let mut __field_5 = ::std::option::Option::<::sidex::types::Str>::None;
+            let mut __field_6 =
+                ::std::option::Option::<::sidex::types::Seq<::sidex::types::Str>>::None;
             decoder.record(<Self as ::sidex::Shaped>::SHAPE, &mut |index, decoder| {
                 match index {
                     0usize => {
@@ -1384,6 +1415,18 @@ pub mod build_context {
                             <::sidex::types::Str as ::sidex::Decode>::decode(decoder)?,
                         )
                     }
+                    5usize => {
+                        __field_5 = ::std::option::Option::Some(
+                            <::sidex::types::Str as ::sidex::Decode>::decode(decoder)?,
+                        )
+                    }
+                    6usize => {
+                        __field_6 = ::std::option::Option::Some(<::sidex::types::Seq<
+                            ::sidex::types::Str,
+                        > as ::sidex::Decode>::decode(
+                            decoder
+                        )?)
+                    }
                     _ => {}
                 }
                 ::std::result::Result::Ok(())
@@ -1400,6 +1443,8 @@ pub mod build_context {
                     .ok_or_else(|| ::sidex::DecodeError::new("missing field `release-id`"))?,
                 release_version: __field_4
                     .ok_or_else(|| ::sidex::DecodeError::new("missing field `release-version`"))?,
+                system_version: __field_5,
+                bundle_products: __field_6,
             })
         }
     }
@@ -1418,6 +1463,8 @@ pub mod build_context {
                 source_date_epoch: source_date_epoch,
                 release_id: release_id.into(),
                 release_version: release_version.into(),
+                system_version: ::std::default::Default::default(),
+                bundle_products: ::std::default::Default::default(),
             }
         }
         #[doc = "Sets the value of `system`."]
@@ -1489,6 +1536,38 @@ pub mod build_context {
             release_version: impl ::std::convert::Into<::sidex::types::Str>,
         ) -> Self {
             self.release_version = release_version.into();
+            self
+        }
+        #[doc = "Sets the value of `system_version`."]
+        pub fn set_system_version(
+            &mut self,
+            system_version: ::std::option::Option<::sidex::types::Str>,
+        ) -> &mut Self {
+            self.system_version = system_version;
+            self
+        }
+        #[doc = "Sets the value of `system_version`."]
+        pub fn with_system_version(
+            mut self,
+            system_version: ::std::option::Option<::sidex::types::Str>,
+        ) -> Self {
+            self.system_version = system_version;
+            self
+        }
+        #[doc = "Sets the value of `bundle_products`."]
+        pub fn set_bundle_products(
+            &mut self,
+            bundle_products: ::std::option::Option<::sidex::types::Seq<::sidex::types::Str>>,
+        ) -> &mut Self {
+            self.bundle_products = bundle_products;
+            self
+        }
+        #[doc = "Sets the value of `bundle_products`."]
+        pub fn with_bundle_products(
+            mut self,
+            bundle_products: ::std::option::Option<::sidex::types::Seq<::sidex::types::Str>>,
+        ) -> Self {
+            self.bundle_products = bundle_products;
             self
         }
     }
@@ -10347,7 +10426,7 @@ pub mod systems {
         pub outputs: ::std::option::Option<
             ::sidex::types::Map<::sidex::types::Str, super::rules::ArtifactSource>,
         >,
-        #[doc = "Predefined pipeline bundle encoding.\n"]
+        #[doc = "Update bundle metadata and predefined pipeline encoding.\n"]
         pub bundle: ::std::option::Option<SystemBundleConfig>,
         #[doc = "Additional options.\n"]
         pub options: ::std::option::Option<SystemOptions>,
@@ -10402,7 +10481,7 @@ pub mod systems {
                     "bundle",
                     ::sidex::shape::shape_of::<SystemBundleConfig>,
                 )
-                .with_docs("Predefined pipeline bundle encoding.\n")
+                .with_docs("Update bundle metadata and predefined pipeline encoding.\n")
                 .optional(),
                 ::sidex::shape::FieldShape::new(
                     "options",
@@ -11209,7 +11288,7 @@ pub mod systems {
             ::sidex::serde::deserialize(deserializer)
         }
     }
-    #[doc = "Bundle of the predefined pipeline.\n"]
+    #[doc = "Update bundle settings. Encoding and enabling apply to the predefined pipeline.\n"]
     #[derive(Clone, Debug)]
     pub struct SystemBundleConfig {
         #[doc = "Include an update bundle. Defaults to true for supported targets and false otherwise.\n"]
@@ -11223,7 +11302,7 @@ pub mod systems {
     }
     #[automatically_derived]
     impl ::sidex::Shaped for SystemBundleConfig {
-        const SHAPE : & 'static :: sidex :: Shape = & :: sidex :: Shape :: new ("::rugix_bakery::systems::SystemBundleConfig" , :: sidex :: shape :: ShapeKind :: Record (:: sidex :: shape :: RecordShape :: new (& [:: sidex :: shape :: FieldShape :: new ("enabled" , :: sidex :: shape :: shape_of :: < bool > ,) . with_docs ("Include an update bundle. Defaults to true for supported targets and false otherwise.\n") . optional () , :: sidex :: shape :: FieldShape :: new ("compression" , :: sidex :: shape :: shape_of :: < bool > ,) . with_docs ("Compress bundle payloads. Defaults to true.\n") . optional () , :: sidex :: shape :: FieldShape :: new ("chunker" , :: sidex :: shape :: shape_of :: < super :: foreign :: ChunkerAlgorithm > ,) . with_docs ("Bundle payload chunking algorithm. Defaults to casync-64.\n") . optional () , :: sidex :: shape :: FieldShape :: new ("products" , :: sidex :: shape :: shape_of :: < :: sidex :: types :: Seq < :: sidex :: types :: Str , > > ,) . with_docs ("Products that the bundle is built for.\n\nDevices with a configured product refuse system bundles that do not list it.\n") . optional ()]))) . with_docs ("Bundle of the predefined pipeline.\n") . with_attrs (& [:: sidex :: shape :: Attr :: List { path : "json" , args : & [:: sidex :: shape :: Attr :: Assign { path : "rename_all" , value : :: sidex :: shape :: AttrValue :: String ("kebab-case") }] }]) ;
+        const SHAPE : & 'static :: sidex :: Shape = & :: sidex :: Shape :: new ("::rugix_bakery::systems::SystemBundleConfig" , :: sidex :: shape :: ShapeKind :: Record (:: sidex :: shape :: RecordShape :: new (& [:: sidex :: shape :: FieldShape :: new ("enabled" , :: sidex :: shape :: shape_of :: < bool > ,) . with_docs ("Include an update bundle. Defaults to true for supported targets and false otherwise.\n") . optional () , :: sidex :: shape :: FieldShape :: new ("compression" , :: sidex :: shape :: shape_of :: < bool > ,) . with_docs ("Compress bundle payloads. Defaults to true.\n") . optional () , :: sidex :: shape :: FieldShape :: new ("chunker" , :: sidex :: shape :: shape_of :: < super :: foreign :: ChunkerAlgorithm > ,) . with_docs ("Bundle payload chunking algorithm. Defaults to casync-64.\n") . optional () , :: sidex :: shape :: FieldShape :: new ("products" , :: sidex :: shape :: shape_of :: < :: sidex :: types :: Seq < :: sidex :: types :: Str , > > ,) . with_docs ("Products that the bundle is built for.\n\nDevices with a configured product refuse system bundles that do not list it.\n") . optional ()]))) . with_docs ("Update bundle settings. Encoding and enabling apply to the predefined pipeline.\n") . with_attrs (& [:: sidex :: shape :: Attr :: List { path : "json" , args : & [:: sidex :: shape :: Attr :: Assign { path : "rename_all" , value : :: sidex :: shape :: AttrValue :: String ("kebab-case") }] }]) ;
     }
     #[automatically_derived]
     impl ::sidex::Encode for SystemBundleConfig {

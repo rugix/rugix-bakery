@@ -1,6 +1,11 @@
 description = "Build a signed Raspberry Pi 4/CM4 or Pi 5 A/B release with a verified root from an existing root filesystem."
 category = "Verified Boot"
 
+[inputs.context]
+kind = "file"
+description = "Bakery build context containing optional bundle version and products."
+default = { path = "rules/bundle-rugix/empty-context.json" }
+
 [inputs.kernel]
 kind = "file"
 description = "Target Linux kernel image."

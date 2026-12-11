@@ -484,7 +484,7 @@
     },
     "rugix_bakery.systems.SystemBundleConfig": {
       "type": "object",
-      "description": "Bundle of the predefined pipeline.",
+      "description": "Update bundle settings. Encoding and enabling apply to the predefined pipeline.",
       "properties": {
         "enabled": {
           "type": "boolean"

@@ -74,28 +74,28 @@ impl ReleaseInfoArgs {
     pub fn release_info(&self) -> ReleaseInfo {
         ReleaseInfo {
             system_id: self.release_id.clone(),
-            system_version: self.release_version.clone(),
+            release_version: self.release_version.clone(),
+            system_version: None,
         }
     }
 }
 
-/// Release arguments for builds that can publish a predefined bundle.
+/// Release arguments for system and bundle builds.
 #[derive(Debug, clap::Args)]
 pub struct BundleReleaseArgs {
     #[clap(flatten)]
     release: ReleaseInfoArgs,
-    /// Set the release version and record it in the predefined pipeline's bundle.
+    /// Set the release version and supply it to bundle rules for rollback protection.
     #[clap(long, value_name = "VERSION", conflicts_with = "release_version", value_parser = parse_system_version)]
-    pub system_version: Option<String>,
+    system_version: Option<String>,
 }
 
 impl BundleReleaseArgs {
     pub fn release_info(&self) -> ReleaseInfo {
-        let mut release = self.release.release_info();
-        if let Some(version) = &self.system_version {
-            release.system_version = Some(version.clone());
+        ReleaseInfo {
+            system_version: self.system_version.clone(),
+            ..self.release.release_info()
         }
-        release
     }
 }
 
@@ -400,7 +400,10 @@ mod tests {
                 _ => panic!("expected bake {command}"),
             };
             assert_eq!(release.system_version, None);
-            assert_eq!(release.release_info().system_version.as_deref(), Some("v1"));
+            assert_eq!(
+                release.release_info().release_version.as_deref(),
+                Some("v1")
+            );
         }
     }
 }

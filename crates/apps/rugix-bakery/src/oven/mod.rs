@@ -84,21 +84,24 @@ pub fn bake_system(
         .get_system_config(system)
         .ok_or_else(|| whatever!("unable to find system {system}"))?;
     let standard = system_config.target.is_some() || system_config.image.is_some();
-    if !standard && (system_config.options.is_some() || system_config.bundle.is_some()) {
-        bail!("options and bundle require target or image");
+    let configured = system_config.bundle.as_ref();
+    if !standard
+        && (system_config.options.is_some()
+            || configured.is_some_and(|bundle| {
+                bundle.enabled.is_some() || bundle.compression.is_some() || bundle.chunker.is_some()
+            }))
+    {
+        bail!("options and bundle encoding settings require target or image");
     }
     if !standard
-        && bundle_options.is_some_and(|opts| {
-            opts.disable_compression || opts.chunker.is_some() || opts.bundle_version.is_some()
-        })
+        && bundle_options.is_some_and(|opts| opts.disable_compression || opts.chunker.is_some())
     {
-        bail!("--disable-compression, --chunker, and --system-version require a system with target or image; configure the bundle in the system's rules instead");
+        bail!("--disable-compression and --chunker require a system with target or image; configure the bundle in the system's rules instead");
     }
-    let configured = system_config.bundle.as_ref();
     let mut resolved = BundleOpts {
         disable_compression: configured.and_then(|b| b.compression) == Some(false),
         chunker: configured.and_then(|bundle| bundle.chunker.clone()),
-        bundle_version: None,
+        bundle_version: release_info.system_version.clone(),
         products: configured
             .and_then(|bundle| bundle.products.as_ref())
             .map(|products| products.iter().map(|product| product.to_string()).collect())
@@ -109,7 +112,6 @@ pub fn bake_system(
         if overrides.chunker.is_some() {
             resolved.chunker = overrides.chunker.clone();
         }
-        resolved.bundle_version = overrides.bundle_version.clone();
     }
     let supports_bundle = matches!(
         system_config.target,
@@ -121,8 +123,14 @@ pub fn bake_system(
     if bundle_enabled && !supports_bundle {
         bail!("bundle.enabled = true requires a target that supports bundles (generic-grub-efi, rpi-tryboot, rpi-uboot, or bsp)");
     }
-    if !bundle_enabled && resolved.bundle_version.is_some() {
-        bail!("--system-version requires an enabled predefined bundle");
+    if !bundle_enabled
+        && release_info.system_version.is_some()
+        && system_config
+            .rules
+            .as_ref()
+            .is_none_or(|rules| rules.is_empty())
+    {
+        bail!("--system-version requires an enabled predefined bundle or custom system rules");
     }
     let bundle_options = bundle_enabled.then_some(&resolved);
     info!("baking system `{system}`");
@@ -417,22 +425,14 @@ pub struct BundleOpts {
 }
 
 impl BundleOpts {
-    /// Override the compression and version of the configured bundle.
-    ///
-    /// Returns `None` if neither is overridden.
-    pub fn overrides(disable_compression: bool, bundle_version: Option<String>) -> Option<Self> {
-        (disable_compression || bundle_version.is_some()).then(|| Self {
+    /// Override the configured bundle compression when requested.
+    pub fn overrides(disable_compression: bool) -> Option<Self> {
+        disable_compression.then(|| Self {
             disable_compression,
             chunker: None,
-            bundle_version,
+            bundle_version: None,
             products: Vec::new(),
         })
-    }
-
-    /// Set the version to record in the bundle manifest.
-    pub fn with_version(mut self, version: Option<String>) -> Self {
-        self.bundle_version = version;
-        self
     }
 
     /// Record the version and products in a bundle manifest.

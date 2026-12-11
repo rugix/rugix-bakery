@@ -58,11 +58,16 @@ Run the script once for the project. Replacing these keys can make future
 images and updates fail verification on devices set up with the original keys,
 so the script refuses to overwrite them.
 
+If your devices enforce a product, list that product under
+`[systems.efi.bundle]` using `products`.
+
 Now build the image:
 
 ```sh
-./run-bakery bake system efi --release-version v1
+./run-bakery bake system efi --system-version 1
 ```
+
+Bakery records this version in the signed update bundle for rollback protection.
 
 The two files you need are in `build/efi/`:
 
@@ -149,7 +154,7 @@ For a new release, change your project and build it again with a new version,
 using the same `keys/` directory:
 
 ```sh
-./run-bakery bake system efi --release-version v2
+./run-bakery bake system efi --system-version 2
 ```
 
 Use the resulting `build/efi/system.rugixb` with

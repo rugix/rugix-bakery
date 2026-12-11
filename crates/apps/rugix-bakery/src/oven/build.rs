@@ -23,7 +23,11 @@ pub fn assemble(
     context: ExecutionContext,
     selection: &super::ArtifactSelection,
 ) -> BakeryResult<()> {
-    let inputs = planner.release(&layer, config.architecture, release, system);
+    let products = config
+        .bundle
+        .as_ref()
+        .and_then(|bundle| bundle.products.clone());
+    let inputs = planner.release(&layer, config.architecture, release, products, system);
     let context_artifact = inputs["context"].clone();
     let pipeline = if config.target.is_some() || config.image.is_some() {
         super::pipeline::plan(&mut planner, inputs.clone(), config, bundle_options)

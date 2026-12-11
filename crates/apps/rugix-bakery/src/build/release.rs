@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use reportify::ResultExt;
-use sidex::types::Str;
+use sidex::types::{Seq, Str};
 
 use crate::config::build_context::BuildContext;
 use crate::config::rules::ArtifactKind;
@@ -20,6 +20,7 @@ pub struct ReleaseTask {
     pub archive: Artifact,
     architecture: Architecture,
     release: ReleaseInfo,
+    bundle_products: Option<Seq<Str>>,
     system: String,
 }
 
@@ -30,6 +31,7 @@ impl Planner {
         layer: &BTreeMap<Str, Artifact>,
         architecture: Architecture,
         release: &ReleaseInfo,
+        bundle_products: Option<Seq<Str>>,
         system: &str,
     ) -> BTreeMap<Str, Artifact> {
         let task = self.plan.tasks.len();
@@ -37,6 +39,7 @@ impl Planner {
             archive: layer["archive"].clone(),
             architecture,
             release: release.clone(),
+            bundle_products,
             system: system.to_owned(),
         }));
         let mut outputs = BTreeMap::new();
@@ -87,6 +90,8 @@ impl ReleaseTask {
             source_date_epoch,
             release_id: info.release.id.clone().into(),
             release_version: info.release.version.clone().into(),
+            system_version: release.system_version.as_deref().map(Into::into),
+            bundle_products: self.bundle_products.clone(),
         };
         let info_path = root.join("roots/system/etc/rugix/system-build-info.json");
         fs::create_dir_all(info_path.parent().expect("system info has a parent"))

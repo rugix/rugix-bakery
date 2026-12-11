@@ -15,8 +15,9 @@
   key enrollment.
 
 - Add `--system-version` to `bake system` and `bake bundle`. It sets the release
-  version and records it in the predefined bundle for Rugix Ctrl's rollback
-  protection. Configure the bundle's products in `[systems.<name>.bundle]`.
+  version and records it in predefined and verified image bundles for Rugix
+  Ctrl's rollback protection. Both pipelines read bundle products from
+  `[systems.<name>.bundle]`.
 - `RUGIX_LOG_FORMAT=full` adds timestamps and span fields to log output.
   Colors follow the `NO_COLOR` and `CLICOLOR` conventions.
 
