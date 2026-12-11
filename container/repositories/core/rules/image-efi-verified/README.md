@@ -196,6 +196,13 @@ The owner GUID records who added each entry. To keep further certificates in
 db, such as the vendor certificate of an option ROM, concatenate their lists
 with `keys/boot.esl` before signing.
 
+## Bundle Versions and Products
+
+When using this rule in a system, run `./run-bakery bake system <system> --system-version 1`.
+Bakery records the version in the signed bundle for rollback protection.
+If your devices enforce a product, list that product under
+`[systems.<name>.bundle]` using `products`.
+
 ## Example
 
 For example, assemble prepared artifacts:

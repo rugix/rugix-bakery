@@ -1,6 +1,11 @@
 description = "Create an indexed Rugix update bundle from a manifest and payloads."
 category = "Update Bundles"
 
+[inputs.context]
+kind = "file"
+description = "Bakery build context containing optional bundle version and products."
+default = { path = "rules/bundle-rugix/empty-context.json" }
+
 [inputs.manifest]
 kind = "file"
 description = "Rugix bundle manifest in TOML format."

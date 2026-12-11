@@ -67,7 +67,10 @@ rules.bundle-signer.secrets.key = { path = "keys/bundle.key" }
 ```
 
 Bakery supplies the built layer as `rootfs`. Run
-`./run-bakery bake system efi --release-version v1`.
+`./run-bakery bake system efi --system-version 1`.
+Bakery records the version in the signed bundle for rollback protection.
+If your devices enforce a product, list that product under
+`[systems.efi.bundle]` using `products`.
 
 ## Secondary Configuration Partition
 

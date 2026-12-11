@@ -290,8 +290,10 @@ def test_efi_verified_enrolls_keys_in_setup_mode(
         assert embedded.ok == (system == ENROLL_ROOTFS_SYSTEM), version
 
 
-def test_rpi_verified_release(env_project: BakeryBuilder) -> None:
-    """The Raspberry Pi release signs its boot image and authenticates the root hash."""
+def test_rpi_verified_release(
+    env_project: BakeryBuilder, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """The verified release signs the boot image and records rollback metadata."""
     project = env_project.project_dir
     _certificate(project / "bundle-root.key", project / "bundle-root.crt")
     _openssl("genrsa", "-out", str(project / "bundle.key"), "2048")
@@ -313,7 +315,7 @@ def test_rpi_verified_release(env_project: BakeryBuilder) -> None:
     (project / "rootfs/etc/hostname").write_text("rugix\n")
     (project / "kernel").write_bytes(b"kernel")
     (project / "initrd").write_bytes(b"initrd")
-    (project / "invocation.toml").write_text(
+    invocation = (
         'uses = "core/image-rpi-verified"\n'
         'inputs.rootfs = { path = "rootfs" }\n'
         'inputs.kernel = { path = "kernel" }\n'
@@ -325,6 +327,7 @@ def test_rpi_verified_release(env_project: BakeryBuilder) -> None:
         'rules.rpi-signer.secrets.key = { path = "rpi.key" }\n'
         'rules.bundle-signer.secrets.key = { path = "bundle.key" }\n'
     )
+    (project / "invocation.toml").write_text(invocation)
     env_project.run(["bake", "rule", "invocation.toml", "build/release"])
     output = project / "build/release"
     image = output / "image"
@@ -362,6 +365,44 @@ def test_rpi_verified_release(env_project: BakeryBuilder) -> None:
     root_hash = (output / "root-hash").read_text().strip()
     assert f"rugix.verity-root-hash={root_hash}" in arguments
     assert "rugix.platform=rpi" in arguments
+
+    (project / "layers/unfinished.toml").unlink()
+    (project / "layers/base.toml").write_text('root = true\nrecipes = ["base"]\n')
+    recipe = project / "recipes/base"
+    (recipe / "steps").mkdir(parents=True)
+    (recipe / "recipe.toml").write_text('description = "Verified release fixture"\n')
+    step = recipe / "steps/00-run.sh"
+    step.write_text('#!/bin/sh\nmkdir -p "$RUGIX_ROOT_DIR/etc"\n')
+    step.chmod(0o755)
+    bakery_config = project / "rugix-bakery.toml"
+    bakery_config.write_text(
+        bakery_config.read_text()
+        + """
+[systems.device]
+layer = "base"
+architecture = "amd64"
+
+[systems.device.bundle]
+products = ["acme-gateway", "acme-router"]
+
+[systems.device.outputs]
+"system.rugixb" = { rule = { node = "release", output = "bundle" } }
+
+[systems.device.rules.release]
+"""
+        + invocation
+    )
+    bundle = "build/device/system.rugixb"
+    for flag, version in (("--system-version", "1.2.0"), ("--release-version", "v2")):
+        env_project.run(["bake", "system", "device", flag, version])
+        capfd.readouterr()
+        env_project.run(["bundler", "inspect", bundle])
+        inspected = capfd.readouterr().out
+        assert "Products: acme-gateway, acme-router" in inspected
+        if flag == "--system-version":
+            assert "Version: 1.2.0" in inspected
+        else:
+            assert "Version:" not in inspected
 
 
 def _install(vm: VMHandle, rugix: RugixCtrl, url: str, keys: Path) -> None:

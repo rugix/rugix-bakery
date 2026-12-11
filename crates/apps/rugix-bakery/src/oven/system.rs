@@ -14,6 +14,8 @@ pub struct ReleaseInfo {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub system_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub release_version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub system_version: Option<String>,
 }
 
@@ -85,6 +87,7 @@ pub fn release_metadata(
     let version = release
         .system_version
         .clone()
+        .or_else(|| release.release_version.clone())
         .unwrap_or_else(|| timestamp.strftime("%Y%m%d%H%M%S").to_string());
     let id = release
         .system_id

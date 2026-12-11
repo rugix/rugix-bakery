@@ -1,6 +1,11 @@
 description = "Build a signed systemd-boot A/B release with a verified root from a prepared Debian root filesystem."
 category = "Verified Boot"
 
+[inputs.context]
+kind = "file"
+description = "Bakery build context containing optional bundle version and products."
+default = { path = "rules/bundle-rugix/empty-context.json" }
+
 [inputs.rootfs]
 kind = "directory"
 description = "Prepared root filesystem implementing the core verified-root boot contract."

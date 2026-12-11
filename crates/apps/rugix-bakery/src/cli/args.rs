@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use clap::Parser;
+use rugix_bundle::manifest::versions::BundleVersions;
 
 use crate::config::systems::Architecture;
 use crate::oven::system::ReleaseInfo;
@@ -73,9 +74,36 @@ impl ReleaseInfoArgs {
     pub fn release_info(&self) -> ReleaseInfo {
         ReleaseInfo {
             system_id: self.release_id.clone(),
-            system_version: self.release_version.clone(),
+            release_version: self.release_version.clone(),
+            system_version: None,
         }
     }
+}
+
+/// Release arguments for system and bundle builds.
+#[derive(Debug, clap::Args)]
+pub struct BundleReleaseArgs {
+    #[clap(flatten)]
+    release: ReleaseInfoArgs,
+    /// Set the release version and supply it to bundle rules for rollback protection.
+    #[clap(long, value_name = "VERSION", conflicts_with = "release_version", value_parser = parse_system_version)]
+    system_version: Option<String>,
+}
+
+impl BundleReleaseArgs {
+    pub fn release_info(&self) -> ReleaseInfo {
+        ReleaseInfo {
+            system_version: self.system_version.clone(),
+            ..self.release.release_info()
+        }
+    }
+}
+
+fn parse_system_version(value: &str) -> Result<String, String> {
+    BundleVersions::parse(Some(value), &[]).map_err(|_| {
+        "expected a numeric version such as 42, 1.4.2, 2026.06.25, or 20260625071935, with optional prerelease and build metadata and without a leading v".to_owned()
+    })?;
+    Ok(value.to_owned())
 }
 
 /// The `list` command.
@@ -199,7 +227,7 @@ pub enum BakeCommand {
         #[clap(long)]
         disable_compression: bool,
         #[clap(flatten)]
-        release: ReleaseInfoArgs,
+        release: BundleReleaseArgs,
         #[clap(long)]
         source_date: Option<jiff::Timestamp>,
         #[clap(flatten)]
@@ -245,7 +273,7 @@ pub enum BakeCommand {
         #[clap(flatten)]
         opts: BundleOpts,
         #[clap(flatten)]
-        release: ReleaseInfoArgs,
+        release: BundleReleaseArgs,
         #[clap(flatten)]
         params: ParamFileArgs,
         #[clap(flatten)]
@@ -299,4 +327,83 @@ pub struct InitCommand {
 pub struct BundlerCommand {
     #[clap(allow_hyphen_values(true))]
     pub args: Vec<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::error::ErrorKind;
+    use clap::Parser;
+
+    use super::{Args, BakeCommand, Command};
+
+    /// Both bundle-producing commands preserve accepted versions in release metadata.
+    #[test]
+    fn system_version_sets_release_version() {
+        for command in ["system", "bundle"] {
+            for version in [
+                "42",
+                "1.4.2",
+                "2026.06.25",
+                "20260625071935",
+                "1.4.2-rc.1+build.7",
+            ] {
+                let args = Args::try_parse_from([
+                    "rugix-bakery",
+                    "bake",
+                    command,
+                    "device",
+                    "--system-version",
+                    version,
+                ])
+                .unwrap();
+                let release = match args.cmd {
+                    Command::Bake(
+                        BakeCommand::System { release, .. } | BakeCommand::Bundle { release, .. },
+                    ) => release,
+                    _ => panic!("expected bake {command}"),
+                };
+                assert_eq!(release.system_version.as_deref(), Some(version));
+                assert_eq!(
+                    release.release_info().system_version.as_deref(),
+                    Some(version)
+                );
+            }
+        }
+    }
+
+    /// Reject bad versions and conflicting flags while preserving free-form release
+    /// labels.
+    #[test]
+    fn system_version_validation_and_conflict() {
+        for command in ["system", "bundle"] {
+            let base = ["rugix-bakery", "bake", command, "device"];
+            let invalid = Args::try_parse_from(base.into_iter().chain(["--system-version", "v1"]))
+                .unwrap_err();
+            assert_eq!(invalid.kind(), ErrorKind::ValueValidation);
+            assert!(invalid.to_string().contains("expected a numeric version"));
+
+            let conflict = Args::try_parse_from(base.into_iter().chain([
+                "--system-version",
+                "1",
+                "--release-version",
+                "label",
+            ]))
+            .unwrap_err();
+            assert_eq!(conflict.kind(), ErrorKind::ArgumentConflict);
+
+            let args =
+                Args::try_parse_from(base.into_iter().chain(["--release-version", "v1"])).unwrap();
+            let release = match args.cmd {
+                Command::Bake(
+                    BakeCommand::System { release, .. } | BakeCommand::Bundle { release, .. },
+                ) => release,
+                _ => panic!("expected bake {command}"),
+            };
+            assert_eq!(release.system_version, None);
+            assert_eq!(
+                release.release_info().release_version.as_deref(),
+                Some("v1")
+            );
+        }
+    }
 }

@@ -14,6 +14,10 @@
   systemd-boot 252 or later in `core/prepare-efi-esp`. Older releases ignore
   key enrollment.
 
+- Add `--system-version` to `bake system` and `bake bundle`. It sets the release
+  version and records it in predefined and verified image bundles for Rugix
+  Ctrl's rollback protection. Both pipelines read bundle products from
+  `[systems.<name>.bundle]`.
 - `RUGIX_LOG_FORMAT=full` adds timestamps and span fields to log output.
   Colors follow the `NO_COLOR` and `CLICOLOR` conventions.
 

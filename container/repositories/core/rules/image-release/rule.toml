@@ -1,6 +1,11 @@
 description = "Assemble a factory GPT disk and an authenticated update bundle from shared payloads."
 category = "Image Assembly"
 
+[inputs.context]
+kind = "file"
+description = "Bakery build context containing optional bundle version and products."
+default = { path = "rules/bundle-rugix/empty-context.json" }
+
 [inputs.layout]
 kind = "file"
 description = "GPT ImageLayout in JSON or TOML."

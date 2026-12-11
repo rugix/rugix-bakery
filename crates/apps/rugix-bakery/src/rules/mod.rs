@@ -52,28 +52,7 @@ pub fn execute(name: &str) -> BakeryResult<()> {
         "layout-rpi-ab" => verified::layout(true),
         "image-fat" => filesystems::fat(),
         "image-squashfs" => filesystems::squashfs(),
-        "bundle-rugix" => {
-            fs::create_dir("/run/rugix/bakery/work/outputs/.bundle")
-                .whatever("unable to create bundle workspace")?;
-            fs::copy(
-                "/run/rugix/bakery/work/inputs/manifest",
-                "/run/rugix/bakery/work/outputs/.bundle/rugix-bundle.toml",
-            )
-            .whatever("unable to copy bundle manifest")?;
-            std::os::unix::fs::symlink(
-                "/run/rugix/bakery/work/inputs/payloads",
-                "/run/rugix/bakery/work/outputs/.bundle/payloads",
-            )
-            .whatever("unable to link bundle payloads")?;
-            run(command("rugix-bundler").args([
-                "bundle",
-                "/run/rugix/bakery/work/outputs/.bundle",
-                "/run/rugix/bakery/work/outputs/update.rugixb",
-            ]))?;
-            fs::remove_dir_all("/run/rugix/bakery/work/outputs/.bundle")
-                .whatever("unable to remove bundle workspace")?;
-            write_bundle_hash()
-        }
+        "bundle-rugix" => bundles::build(),
         "image-layout" => standard::image_layout(),
         "initialize-boot" => standard::initialize_boot(),
         "prepare-boot" => standard::prepare_boot(),

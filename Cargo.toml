@@ -100,6 +100,7 @@ xscript = { version = "0.4.0", features = ["tokio"] }
 
 # Rugix-specific crates (from core repo).
 rugix-boot = { path = "repos/rugix/crates/libs/rugix-boot" }
+rugix-bundle-core = { path = "repos/rugix/crates/libs/rugix-bundle-core" }
 rugix-bundle = { path = "repos/rugix/crates/libs/rugix-bundle" }
 rugix-chunker = { path = "repos/rugix/crates/libs/rugix-chunker" }
 rugix-cli = { path = "repos/rugix/crates/libs/rugix-cli" }

@@ -484,7 +484,7 @@
     },
     "rugix_bakery.systems.SystemBundleConfig": {
       "type": "object",
-      "description": "Bundle encoding for the predefined pipeline.",
+      "description": "Update bundle settings. Encoding and enabling apply to the predefined pipeline.",
       "properties": {
         "enabled": {
           "type": "boolean"
@@ -494,6 +494,12 @@
         },
         "chunker": {
           "$ref": "#/$defs/rugix_bakery.foreign.ChunkerAlgorithm"
+        },
+        "products": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "required": [],

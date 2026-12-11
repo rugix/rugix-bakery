@@ -23,7 +23,7 @@ pub fn run(args: &args::Args, cmd: &args::BakeCommand) -> BakeryResult<()> {
             mixins,
         } => {
             let overrides = oven::load_parameter_overrides(&params.param_files)?;
-            let bundle_overrides = disable_compression.then(oven::BundleOpts::uncompressed);
+            let bundle_overrides = oven::BundleOpts::overrides(*disable_compression);
             let output = output
                 .clone()
                 .unwrap_or_else(|| Path::new("build").join(system));

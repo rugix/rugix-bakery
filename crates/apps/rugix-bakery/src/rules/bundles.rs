@@ -1,4 +1,4 @@
-//! CMS signatures for Rugix update bundles.
+//! Build and sign Rugix update bundles.
 //!
 //! Signing a bundle has three steps: extract the metadata to sign, create a CMS
 //! signature with a replaceable signer, and attach the signature after verifying it
@@ -10,8 +10,42 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use reportify::{bail, ResultExt};
 
-use super::{check_rsa_key, signing_time};
+use super::{check_rsa_key, command, run, signing_time, write_bundle_hash};
+use crate::config::build_context::BuildContext;
 use crate::BakeryResult;
+
+/// Create the indexed bundle before any signature covers its metadata.
+pub fn build() -> BakeryResult<()> {
+    let context: Option<BuildContext> =
+        crate::config::load_json(Path::new("/run/rugix/bakery/work/inputs/context"))?;
+    let staging = Path::new("/run/rugix/bakery/work/outputs/.bundle");
+    fs::create_dir(staging).whatever("unable to create bundle workspace")?;
+    fs::copy(
+        "/run/rugix/bakery/work/inputs/manifest",
+        staging.join("rugix-bundle.toml"),
+    )
+    .whatever("unable to copy bundle manifest")?;
+    std::os::unix::fs::symlink(
+        "/run/rugix/bakery/work/inputs/payloads",
+        staging.join("payloads"),
+    )
+    .whatever("unable to link bundle payloads")?;
+    let mut bundler = command("rugix-bundler");
+    bundler.arg("bundle");
+    if let Some(context) = context {
+        if let Some(version) = context.system_version {
+            bundler.arg(format!("--version={version}"));
+        }
+        for product in context.bundle_products.iter().flatten() {
+            bundler.arg(format!("--product={product}"));
+        }
+    }
+    run(bundler
+        .arg(staging)
+        .arg("/run/rugix/bakery/work/outputs/update.rugixb"))?;
+    fs::remove_dir_all(staging).whatever("unable to remove bundle workspace")?;
+    write_bundle_hash()
+}
 
 /// Sign `content` with an RSA key, embedding the content and signer certificate.
 pub fn sign_cms() -> BakeryResult<()> {
