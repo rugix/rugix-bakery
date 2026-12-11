@@ -149,8 +149,10 @@ def test_standard_pipeline_rebuilds_and_reproduces(
     assert digest(output / "system.img") == successful
 
 
-def test_standard_bundle_uses_graph_payloads(env_project: BakeryBuilder) -> None:
-    """Bundle construction uses the same filesystem artifacts and honors CLI encoding."""
+def test_standard_bundle_uses_graph_payloads(
+    env_project: BakeryBuilder, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """Bundle construction uses the same filesystem artifacts and honors CLI options."""
     project = env_project.project_dir
     prepare(project)
     env_project.run(
@@ -158,8 +160,8 @@ def test_standard_bundle_uses_graph_payloads(env_project: BakeryBuilder) -> None
             "bake",
             "bundle",
             "device",
-            "--release-version",
-            "pipeline-test",
+            "--system-version",
+            "1.2.0",
             "--disable-compression",
         ]
     )
@@ -170,9 +172,20 @@ def test_standard_bundle_uses_graph_payloads(env_project: BakeryBuilder) -> None
         ["bundler", "extract", "build/device/system.rugixb", "1", "fit-extracted"]
     )
     assert (project / "fit-extracted").read_bytes() == b"signed-fit"
+    capfd.readouterr()
+    env_project.run(["bundler", "inspect", "build/device/system.rugixb"])
+    assert "Version: 1.2.0" in capfd.readouterr().out
     # The public command also exports an already assembled bundle to another path.
     env_project.run(
-        ["bake", "bundle", "device", "export.rugixb", "--disable-compression"]
+        [
+            "bake",
+            "bundle",
+            "device",
+            "export.rugixb",
+            "--system-version",
+            "1.2.0",
+            "--disable-compression",
+        ]
     )
     assert digest(project / "export.rugixb") == digest(output / "system.rugixb")
     assert (project / "export.rugixb-hash").read_text() == (
@@ -203,26 +216,42 @@ def test_system_compression_override_matches_configuration(
 def test_bundle_records_version_and_products(
     env_project: BakeryBuilder, capfd: pytest.CaptureFixture[str]
 ) -> None:
-    """`--bundle-version` and the configured products reach the bundle header."""
+    """Only `--system-version` sets both the release and the bundle version."""
     project = env_project.project_dir
     prepare(project)
     config = project / "rugix-bakery.toml"
     config.write_text(
         config.read_text() + '\n[systems.device.bundle]\nproducts = ["acme-gateway"]\n'
     )
-    env_project.run(["bake", "system", "device", "--bundle-version", "1.2.0", *RELEASE])
+    output = project / "build/device"
+    build = ["bake", "system", "device"]
+    inspect = ["bundler", "inspect", "build/device/system.rugixb"]
+
+    for release in ([], RELEASE):
+        env_project.run([*build, *release])
+        capfd.readouterr()
+        env_project.run(inspect)
+        assert "Version:" not in capfd.readouterr().out
+
+    env_project.run([*build, "--system-version", "1.2.0"])
+    info = json.loads((output / "system-build-info.json").read_text())
+    assert info["release"] == {"id": "device@1.2.0", "version": "1.2.0"}
     capfd.readouterr()
-    env_project.run(["bundler", "inspect", "build/device/system.rugixb"])
+    env_project.run(inspect)
     inspected = capfd.readouterr().out
     assert "Version: 1.2.0" in inspected
     assert "Products: acme-gateway" in inspected
-    # Without the predefined bundle, no bundle would record the version.
+
     config.write_text(config.read_text() + "enabled = false\n")
     with pytest.raises(subprocess.CalledProcessError):
-        env_project.run(
-            ["bake", "system", "device", "--bundle-version", "1.3.0", *RELEASE]
-        )
-    assert "--bundle-version requires" in capfd.readouterr().err
+        env_project.run([*build, "--system-version", "1.3.0"])
+    assert (
+        "--system-version requires an enabled predefined bundle"
+        in capfd.readouterr().err
+    )
+    with pytest.raises(subprocess.CalledProcessError):
+        env_project.run([*build, "--system-version", "v1"])
+    assert "expected a numeric version" in capfd.readouterr().err
 
 
 def test_default_source_date_survives_noop_builds(

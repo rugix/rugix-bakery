@@ -92,7 +92,7 @@ pub fn bake_system(
             opts.disable_compression || opts.chunker.is_some() || opts.bundle_version.is_some()
         })
     {
-        bail!("--disable-compression, --chunker, and --bundle-version require a system with target or image; configure the bundle in the system's rules instead");
+        bail!("--disable-compression, --chunker, and --system-version require a system with target or image; configure the bundle in the system's rules instead");
     }
     let configured = system_config.bundle.as_ref();
     let mut resolved = BundleOpts {
@@ -121,9 +121,8 @@ pub fn bake_system(
     if bundle_enabled && !supports_bundle {
         bail!("bundle.enabled = true requires a target that supports bundles (generic-grub-efi, rpi-tryboot, rpi-uboot, or bsp)");
     }
-    // A version that no bundle records would leave a published bundle without it.
     if !bundle_enabled && resolved.bundle_version.is_some() {
-        bail!("--bundle-version requires the predefined pipeline's bundle, which bundle.enabled = false disables");
+        bail!("--system-version requires an enabled predefined bundle");
     }
     let bundle_options = bundle_enabled.then_some(&resolved);
     info!("baking system `{system}`");
@@ -410,7 +409,7 @@ pub struct BundleOpts {
     #[clap(long)]
     chunker: Option<ChunkerAlgorithm>,
     /// Version of the system, recorded in the bundle for rollback protection.
-    #[clap(long, value_name = "VERSION")]
+    #[clap(skip)]
     bundle_version: Option<String>,
     /// Products of the bundle, from the system's configuration.
     #[clap(skip)]
@@ -428,6 +427,12 @@ impl BundleOpts {
             bundle_version,
             products: Vec::new(),
         })
+    }
+
+    /// Set the version to record in the bundle manifest.
+    pub fn with_version(mut self, version: Option<String>) -> Self {
+        self.bundle_version = version;
+        self
     }
 
     /// Record the version and products in a bundle manifest.
