@@ -13,6 +13,9 @@
 - With Secure Boot keys, require a bootloader that identifies itself as
   systemd-boot 252 or later in `core/prepare-efi-esp`. Older releases ignore
   key enrollment.
+- Support external template repositories in `init`, both git repos and local
+  directories.
+- Replace the bundled `templates.toml` manifest with `rugix-templates.toml`.
 
 - Add `--system-version` to `bake system` and `bake bundle`. It sets the release
   version and records it in predefined and verified image bundles for Rugix
