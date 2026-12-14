@@ -9,6 +9,7 @@ use projects::ProjectConfig;
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 
+use ::sidex::types;
 use reportify::{whatever, ResultExt};
 
 use crate::BakeryResult;
@@ -91,10 +92,11 @@ impl ProjectConfig {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)] // overriding anything else than patch is no-op.
 pub struct LocalProjectOverrides {
-    /// Patches replacing the sources of Git-sourced repositories.
+    /// Patches replacing the sources of repositories, keyed by exact
+    /// project-relative declaration paths.
     ///
-    /// Merged over the project's own `[patch]` table per Git URL.
-    pub patch: Option<::sidex::types::Map<::sidex::types::Str, repositories::SourceConfig>>,
+    /// Merged over the project's own `[patch]` table; local entries win.
+    pub patch: Option<types::Map<types::Str, repositories::SourceConfig>>,
 }
 
 impl Filesystem {
@@ -123,7 +125,7 @@ pub fn parse_config<T>(config: &str) -> BakeryResult<T>
 where
     T: DeserializeOwned,
 {
-    toml::from_str(&config).whatever("unable to parse configuration file")
+    toml::from_str(config).whatever("unable to parse configuration file")
 }
 
 /// Load a configuration of type `T` from the provided path.
@@ -247,14 +249,12 @@ filesystem = { type = "ext4", clamp-mtime = "2025-01-02T03:04:05+01:00" }
         let config = super::parse_config::<LocalProjectOverrides>(
             r#"
 [patch]
-"https://github.com/x/repo.git" = { path = "../repo" }
+"outer/dep" = { path = "../repo" }
 "#,
         )
         .unwrap();
         let patch = config.patch.expect("expected patch table");
-        let source = patch
-            .get("https://github.com/x/repo.git")
-            .expect("expected patched source");
+        let source = patch.get("outer/dep").expect("expected patched source");
         assert_eq!(
             source,
             &SourceConfig::Path(crate::config::repositories::PathSourceConfig {
@@ -274,7 +274,7 @@ filesystem = { type = "ext4", clamp-mtime = "2025-01-02T03:04:05+01:00" }
     #[test]
     fn local_overrides_reject_unknown_keys() {
         let error = super::parse_config::<LocalProjectOverrides>("[repositories]\n").unwrap_err();
-        let report = error.to_string();
+        let report = format!("{error:?}");
         assert!(
             report.contains("unknown field"),
             "expected unknown-field error, got: {report}"

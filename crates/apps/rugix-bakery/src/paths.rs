@@ -15,20 +15,14 @@ fn env_or_default(name: &str, default: &str, compile_time: Option<&'static str>)
         .unwrap_or_else(|| PathBuf::from(default))
 }
 
-static SHARE_DIR: OnceLock<PathBuf> = OnceLock::new();
-
 /// Base directory that contains Rugix shared assets (boot files, templates,
 /// repositories).
-pub fn share_dir() -> &'static Path {
-    SHARE_DIR
-        .get_or_init(|| {
-            env_or_default(
-                "RUGIX_BAKERY_SHARE_DIR",
-                "/usr/share/rugix",
-                option_env!("RUGIX_BAKERY_SHARE_DIR"),
-            )
-        })
-        .as_path()
+pub fn share_dir() -> PathBuf {
+    env_or_default(
+        "RUGIX_BAKERY_SHARE_DIR",
+        "/usr/share/rugix",
+        option_env!("RUGIX_BAKERY_SHARE_DIR"),
+    )
 }
 
 /// Directory with project templates.

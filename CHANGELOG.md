@@ -110,8 +110,11 @@
   pass the configured source date to e2fsprogs for reproducible output.
 - Add a `[patch]` table to `rugix-bakery.toml` that redirects repository
   dependencies to a replacement source, similar to Cargo's `[patch.crates-io]`.
-  Patches are keyed by repository alias and replace the whole declaration's source
-  for every declaration of that alias, root or transitive.
+  Patches apply at any depth and replace entire declarations using exact,
+  project-relative alias paths (`repo/dep/nested-dep`), so identical shorthand
+  names in different subtrees remain independent. When multiple declaration
+  paths reach the same deduplicated repository, the first path encountered
+  during depth-first loading determines its nested dependency resolution.
   Temporary local patches should be placed in VCS-ignored `rugix-bakery.local.toml`.
 
 ## Version 0.9.5

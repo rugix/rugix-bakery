@@ -209,62 +209,85 @@ mod project_tests {
     use super::*;
     use crate::config::repositories::{PathSourceConfig, SourceConfig};
 
+    fn write_config(project_dir: &Path, name: &str, contents: &str) {
+        std::fs::write(project_dir.join(name), contents).unwrap();
+    }
+
+    fn write_repository(project_dir: &Path, name: &str, manifest: &str) {
+        let repository_dir = project_dir.join(name);
+        std::fs::create_dir_all(&repository_dir).unwrap();
+        std::fs::write(repository_dir.join("rugix-repository.toml"), manifest).unwrap();
+    }
+
+    fn path_source(path: &str) -> SourceConfig {
+        SourceConfig::Path(PathSourceConfig::new(path))
+    }
+
+    fn use_bundled_repositories() {
+        std::env::set_var("RUGIX_BAKERY_SHARE_DIR", project_root().join("container"));
+    }
+
+    fn assert_path_source(repositories: &ProjectRepositories, path: &str, expected: &str) {
+        let mut index = repositories.root_repository;
+        for alias in path.split('/') {
+            index = repositories[index]
+                .repositories
+                .get(alias)
+                .copied()
+                .unwrap_or_else(|| panic!("unable to resolve declaration path {path}"));
+        }
+        assert_eq!(
+            repositories[index].source.config,
+            path_source(expected),
+            "unexpected source for declaration {path}"
+        );
+    }
+
     /// Local patch entries are merged over the shared ones and win on collision.
     #[test]
     fn local_overrides_merge_and_win() {
         let project_dir = tempfile::tempdir().unwrap();
-        std::fs::write(
-            project_dir.path().join("rugix-bakery.toml"),
+        write_config(
+            project_dir.path(),
+            "rugix-bakery.toml",
             r#"
 [patch]
 shared-only = { path = "shared-only" }
 shadowed = { path = "shared" }
 "#,
-        )
-        .unwrap();
-        std::fs::write(
-            project_dir.path().join("rugix-bakery.local.toml"),
+        );
+        write_config(
+            project_dir.path(),
+            "rugix-bakery.local.toml",
             r#"
 [patch]
 shadowed = { path = "local-wins" }
 local-only = { path = "local-only" }
 "#,
-        )
-        .unwrap();
+        );
         let project = ProjectLoader::new(project_dir.path()).load().unwrap();
         let patches = project.config().patch.as_ref().unwrap();
+
+        assert_eq!(patches["shared-only"], path_source("shared-only"));
         assert_eq!(
-            patches.get("shared-only").unwrap(),
-            &SourceConfig::Path(crate::config::repositories::PathSourceConfig {
-                path: "shared-only".into(),
-            })
-        );
-        assert_eq!(
-            patches.get("shadowed").unwrap(),
-            &SourceConfig::Path(crate::config::repositories::PathSourceConfig {
-                path: "local-wins".into(),
-            }),
+            patches["shadowed"],
+            path_source("local-wins"),
             "local patches must take precedence over shared ones"
         );
-        assert_eq!(
-            patches.get("local-only").unwrap(),
-            &SourceConfig::Path(crate::config::repositories::PathSourceConfig {
-                path: "local-only".into(),
-            })
-        );
+        assert_eq!(patches["local-only"], path_source("local-only"));
     }
 
     #[test]
     fn local_overrides_are_optional() {
         let project_dir = tempfile::tempdir().unwrap();
-        std::fs::write(
-            project_dir.path().join("rugix-bakery.toml"),
+        write_config(
+            project_dir.path(),
+            "rugix-bakery.toml",
             r#"
 [patch]
-"https://github.com/x/shared-only.git" = { path = "shared-only" }
+"outer/dep" = { path = "shared-only" }
 "#,
-        )
-        .unwrap();
+        );
         let project = ProjectLoader::new(project_dir.path()).load().unwrap();
         let patches = project.config().patch.as_ref().unwrap();
         assert_eq!(patches.len(), 1);
@@ -295,39 +318,70 @@ local-only = { path = "local-only" }
             .unwrap()
     }
 
-    /// A local override with an alias key patches the root declaration of the
-    /// same alias; the patched repository resolves end-to-end.
+    /// The shared override path is resolved, then the local override wins.
     #[test]
     fn local_override_patches_root_declaration() {
         let project_dir = tempfile::tempdir().unwrap();
-        std::fs::write(
-            project_dir.path().join("rugix-bakery.toml"),
+        write_config(
+            project_dir.path(),
+            "rugix-bakery.toml",
             r#"
 [repositories]
 rugix-extra = { git = "https://github.com/rugix/rugix-extra.git", branch = "v0.9" }
 "#,
-        )
-        .unwrap();
-        std::fs::write(
-            project_dir.path().join("rugix-bakery.local.toml"),
+        );
+        write_config(
+            project_dir.path(),
+            "rugix-bakery.local.toml",
             r#"
 [patch]
 rugix-extra = { path = "x" }
 "#,
-        )
-        .unwrap();
-        let override_dir = project_dir.path().join("x");
-        std::fs::create_dir(&override_dir).unwrap();
-        std::fs::write(override_dir.join("rugix-repository.toml"), "").unwrap();
-        // The core repository ships with the bakery share directory.
-        std::env::set_var("RUGIX_BAKERY_SHARE_DIR", project_root().join("container"));
+        );
+        write_repository(project_dir.path(), "x", "");
+        use_bundled_repositories();
+
         let project = ProjectLoader::new(project_dir.path()).load().unwrap();
         let repositories = project.repositories().unwrap();
-        let root = &repositories.repositories[repositories.root_repository];
-        let resolved_repository_idx = root.repositories["rugix-extra"];
-        assert_eq!(
-            repositories[resolved_repository_idx].source.config,
-            SourceConfig::Path(PathSourceConfig::new("x"))
+        assert_path_source(&repositories, "rugix-extra", "x");
+    }
+
+    /// Local overrides use complete declaration paths for nested repositories.
+    #[test]
+    fn local_override_patches_nested_declaration() {
+        let project_dir = tempfile::tempdir().unwrap();
+        write_config(
+            project_dir.path(),
+            "rugix-bakery.toml",
+            r#"
+[repositories]
+outer = { path = "outer" }
+
+[patch]
+"outer/dep" = { path = "shared-replacement" }
+"#,
         );
+        write_repository(
+            project_dir.path(),
+            "outer",
+            r#"
+[repositories]
+dep = { path = "unpatched-dep" }
+"#,
+        );
+        write_config(
+            project_dir.path(),
+            "rugix-bakery.local.toml",
+            r#"
+[patch]
+"outer/dep" = { path = "local-replacement" }
+"#,
+        );
+        write_repository(project_dir.path(), "local-replacement", "");
+        use_bundled_repositories();
+
+        let project = ProjectLoader::new(project_dir.path()).load().unwrap();
+        let repositories = project.repositories().unwrap();
+        assert_path_source(&repositories, "outer/dep", "local-replacement");
     }
 }
