@@ -50,15 +50,16 @@ pub struct ProjectRepositories {
 
 impl ProjectRepositories {
     pub fn load(project: &ProjectRef) -> BakeryResult<Self> {
+        let core_dir = paths::repositories_dir().join("core");
+        Self::load_with_core_dir(project, &core_dir)
+    }
+
+    pub(super) fn load_with_core_dir(project: &ProjectRef, core_dir: &Path) -> BakeryResult<Self> {
         let patches = project.config().patch.clone().unwrap_or_default();
         let mut repositories = RepositoriesLoader::new(project.dir(), patches);
         let core = repositories.load_source(
             SourceConfig::Path(PathSourceConfig {
-                path: (paths::repositories_dir()
-                    .join("core")
-                    .to_string_lossy()
-                    .into_owned())
-                .into(),
+                path: core_dir.to_string_lossy().into_owned().into(),
             }),
             false,
             &RepositoryPath::root(),

@@ -223,8 +223,12 @@ mod project_tests {
         SourceConfig::Path(PathSourceConfig::new(path))
     }
 
-    fn use_bundled_repositories() {
-        std::env::set_var("RUGIX_BAKERY_SHARE_DIR", project_root().join("container"));
+    fn load_repositories(project: &ProjectRef) -> ProjectRepositories {
+        ProjectRepositories::load_with_core_dir(
+            project,
+            &project_root().join("container/repositories/core"),
+        )
+        .unwrap()
     }
 
     fn assert_path_source(repositories: &ProjectRepositories, path: &str, expected: &str) {
@@ -339,10 +343,8 @@ rugix-extra = { path = "x" }
 "#,
         );
         write_repository(project_dir.path(), "x", "");
-        use_bundled_repositories();
-
         let project = ProjectLoader::new(project_dir.path()).load().unwrap();
-        let repositories = project.repositories().unwrap();
+        let repositories = load_repositories(&project);
         assert_path_source(&repositories, "rugix-extra", "x");
     }
 
@@ -378,10 +380,8 @@ dep = { path = "unpatched-dep" }
 "#,
         );
         write_repository(project_dir.path(), "local-replacement", "");
-        use_bundled_repositories();
-
         let project = ProjectLoader::new(project_dir.path()).load().unwrap();
-        let repositories = project.repositories().unwrap();
+        let repositories = load_repositories(&project);
         assert_path_source(&repositories, "outer/dep", "local-replacement");
     }
 }
