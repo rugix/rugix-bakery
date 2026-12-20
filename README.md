@@ -63,6 +63,11 @@ Pi OS without maintaining a full source-based distribution build. If your
 product already uses Yocto, integrate Rugix Ctrl directly with the official
 [open-source Yocto layers](https://github.com/rugix/meta-rugix).
 
+## Security
+
+The [security model](SECURITY-MODEL.md) describes what Rugix Bakery protects,
+against whom, and where its protection ends.
+
 ## Development Environment
 
 Install Nix with flakes enabled, [mise](https://mise.jdx.dev/), and rustup.
