@@ -23,6 +23,11 @@
   `[systems.<name>.bundle]`.
 - `RUGIX_LOG_FORMAT=full` adds timestamps and span fields to log output.
   Colors follow the `NO_COLOR` and `CLICOLOR` conventions.
+- Add a `[patch]` table to `rugix-bakery.toml` that replaces repository
+  sources by exact project-relative alias path, for example
+  `repo/dep/nested-dep`. Each alias path can be patched independently, even when
+  aliases share a repository source. For local-only patches, use
+  `rugix-bakery.local.toml` and keep it out of version control.
 
 ## Version 0.9.6
 
@@ -108,14 +113,6 @@
   them.
 - Construct ext4 filesystems directly from the normalized layer directory and
   pass the configured source date to e2fsprogs for reproducible output.
-- Add a `[patch]` table to `rugix-bakery.toml` that redirects repository
-  dependencies to a replacement source, similar to Cargo's `[patch.crates-io]`.
-  Patches apply at any depth and replace entire declarations using exact,
-  project-relative alias paths (`repo/dep/nested-dep`), so identical shorthand
-  names in different subtrees remain independent. When multiple declaration
-  paths reach the same deduplicated repository, the first path encountered
-  during depth-first loading determines its nested dependency resolution.
-  Temporary local patches should be placed in VCS-ignored `rugix-bakery.local.toml`.
 
 ## Version 0.9.5
 
