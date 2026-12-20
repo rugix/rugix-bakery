@@ -8,6 +8,9 @@ import systems::SystemConfig
 record ProjectConfig {
     /// Repositories imported into the project.
     repositories?: [string: SourceConfig],
+    /// Patches for repository dependencies.
+    /// Patches are applied either to root or transitive dependencies selected by dependency chains - e.g. `repo-a/dep-a/dep-b/dep-c`.
+    patch?: [string: SourceConfig],
     /// System declarations.
     systems?: [string: SystemConfig],
 }
