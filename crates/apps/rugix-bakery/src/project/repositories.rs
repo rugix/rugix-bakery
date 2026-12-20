@@ -1,3 +1,4 @@
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::fmt::Display;
 use std::path::{Path, PathBuf};
@@ -5,9 +6,10 @@ use std::path::{Path, PathBuf};
 use sha1::{Digest, Sha1};
 use tracing::{debug, warn};
 
-use reportify::{bail, ResultExt};
+use reportify::bail;
 use sidex::types::{Map, Str};
 
+use crate::config::load_config;
 use crate::config::repositories::{PathSourceConfig, RepositoryConfig, SourceConfig};
 use crate::project::git::{check_out_git_source, compute_git_source_id, SourceId};
 use crate::utils::idx_vec::{new_idx_type, IdxVec};
@@ -74,7 +76,7 @@ impl ProjectRepositories {
             );
         }
         Ok(Self {
-            repositories: repositories.repositories.map(|_, repo| repo.unwrap()),
+            repositories: repositories.repositories,
             root_repository: root,
             core_repository: core,
         })
@@ -98,9 +100,11 @@ impl std::ops::Index<RepositoryIdx> for ProjectRepositories {
 #[derive(Debug)]
 struct RepositoriesLoader {
     /// The repositories of the collection.
-    repositories: IdxVec<RepositoryIdx, Option<Repository>>,
-    /// Table for finding repositories by their source.
-    source_to_repository: HashMap<SourceId, RepositoryIdx>,
+    repositories: IdxVec<RepositoryIdx, Repository>,
+    /// Materialized sources shared by all declaration paths.
+    sources: HashMap<SourceId, RepositorySource>,
+    /// Sources currently being resolved without descendant patches.
+    resolving: HashSet<SourceId>,
     /// Patches replacing declaration sources, keyed by project-relative alias paths.
     patches: Map<Str, SourceConfig>,
     /// Declaration paths of patches that matched at least one declaration.
@@ -109,13 +113,23 @@ struct RepositoriesLoader {
     root_dir: PathBuf,
 }
 
+/// A shared source and the dependency graphs resolved from its manifest.
+#[derive(Debug)]
+struct RepositorySource {
+    source: Source,
+    config: RepositoryConfig,
+    variants: Vec<RepositoryIdx>,
+    unpatched: Option<RepositoryIdx>,
+}
+
 impl RepositoriesLoader {
     /// Create an empty collection of repositories.
     pub fn new(root_dir: impl AsRef<Path>, patches: Map<Str, SourceConfig>) -> Self {
         let root_dir = root_dir.as_ref();
         Self {
             repositories: IdxVec::new(),
-            source_to_repository: HashMap::new(),
+            sources: HashMap::new(),
+            resolving: HashSet::new(),
             patches,
             used_patches: HashSet::new(),
             root_dir: root_dir.to_path_buf(),
@@ -148,23 +162,30 @@ impl RepositoriesLoader {
         repositories: Map<Str, SourceConfig>,
         update: bool,
     ) -> BakeryResult<RepositoryIdx> {
-        self.load_repository(
-            Source::materialize(
-                SourceConfig::Path(PathSourceConfig { path: "".into() }),
-                &self.root_dir,
-                update,
-            )?,
-            RepositoryConfig {
-                name: Some("root".to_owned().into()),
-                description: None,
-                repositories: Some(repositories),
-            },
+        let source = Source::materialize(
+            SourceConfig::Path(PathSourceConfig { path: "".into() }),
+            &self.root_dir,
             update,
-            &RepositoryPath::root(),
-        )
+        )?;
+        let config = RepositoryConfig {
+            name: Some("root".into()),
+            description: None,
+            repositories: Some(repositories),
+        };
+        self.resolving.insert(source.id.clone());
+        let dependencies = self.resolve_dependencies(&config, update, &RepositoryPath::root());
+        self.resolving.remove(&source.id);
+        let dependencies = dependencies?;
+        Ok(self.repositories.push_with(|idx| Repository {
+            idx,
+            source,
+            config,
+            repositories: dependencies,
+        }))
     }
 
-    /// Load a repository from the given source and return its id.
+    /// Load a repository from the given source and resolve its dependencies in this
+    /// scope.
     ///
     /// The *update* flag indicates whether remote repositories should be updated.
     pub fn load_source(
@@ -174,75 +195,100 @@ impl RepositoriesLoader {
         path: &RepositoryPath,
     ) -> BakeryResult<RepositoryIdx> {
         let source_id = compute_source_id(&config);
-        if let Some(id) = self.source_to_repository.get(&source_id).cloned() {
-            let Some(repository) = &self.repositories[id] else {
-                bail!("cycle while loading repository from:\n{:?}", config);
-            };
-            if repository.source.config == config {
-                Ok(id)
-            } else {
-                bail!(
-                    "incompatible repository sources:\n{:?}\n{:?}",
-                    repository.source.config,
-                    config,
-                );
-            }
-        } else {
-            let source = Source::materialize(config.clone(), &self.root_dir, update)?;
-            let config_path = source.dir.join("rugix-repository.toml");
-            let config =
-                toml::from_str(&std::fs::read_to_string(&config_path).whatever_with(|_| {
-                    format!("reading repository configuration from {config_path:?}")
-                })?)
-                .whatever_with(|_| {
-                    format!("unable to parse repository configuration file {config_path:?}")
-                })?;
-            self.load_repository(source, config, update, path)
+        if self.resolving.contains(&source_id) {
+            bail!("cycle while loading repository from:\n{:?}", config);
         }
+        let entry = match self.sources.entry(source_id.clone()) {
+            Entry::Occupied(entry) => entry.into_mut(),
+            Entry::Vacant(entry) => {
+                let source = Source::materialize(config.clone(), &self.root_dir, update)?;
+                let config_path = source.dir.join("rugix-repository.toml");
+                let config = load_config(&config_path)?;
+                entry.insert(RepositorySource {
+                    source,
+                    config,
+                    variants: Vec::new(),
+                    unpatched: None,
+                })
+            }
+        };
+        if entry.source.config != config {
+            bail!(
+                "incompatible repository sources:\n{:?}\n{:?}",
+                entry.source.config,
+                config,
+            );
+        }
+
+        // Without descendant patches, every occurrence of this source resolves
+        // the same graph. Scoped walks can revisit a source as long as a patch
+        // below the current alias path can affect resolution.
+        let prefix = format!("{path}/");
+        let scoped = self
+            .patches
+            .keys()
+            .any(|key| key.as_str().starts_with(&prefix));
+        if !scoped {
+            if let Some(idx) = entry.unpatched {
+                return Ok(idx);
+            }
+            self.resolving.insert(source_id.clone());
+        }
+        let config = entry.config.clone();
+        let dependencies = self.resolve_dependencies(&config, update, path);
+        if !scoped {
+            self.resolving.remove(&source_id);
+        }
+        let dependencies = dependencies?;
+        let entry = self.sources.get_mut(&source_id).expect("source was loaded");
+        let idx = match entry
+            .variants
+            .iter()
+            .copied()
+            .find(|idx| self.repositories[*idx].repositories == dependencies)
+        {
+            Some(idx) => idx,
+            None => {
+                let idx = self.repositories.push_with(|idx| Repository {
+                    idx,
+                    source: entry.source.clone(),
+                    config,
+                    repositories: dependencies,
+                });
+                entry.variants.push(idx);
+                idx
+            }
+        };
+        if !scoped {
+            entry.unpatched = Some(idx);
+        }
+        Ok(idx)
     }
 
-    /// Load a repository from an already materialized source and given config.
-    fn load_repository(
+    /// Resolve the dependency edges of one repository declaration.
+    fn resolve_dependencies(
         &mut self,
-        source: Source,
-        config: RepositoryConfig,
+        config: &RepositoryConfig,
         update: bool,
         path: &RepositoryPath,
-    ) -> BakeryResult<RepositoryIdx> {
+    ) -> BakeryResult<HashMap<String, RepositoryIdx>> {
+        let mut repositories = HashMap::new();
         if let Some(dependencies) = &config.repositories {
             for alias in dependencies.keys() {
                 if alias.as_str().contains('/') {
                     bail!("repository alias {alias:?} must not contain '/'");
                 }
             }
-        }
-
-        if self.source_to_repository.contains_key(&source.id) {
-            bail!("repository from {} has already been loaded", source.id);
-        }
-        debug!("loading repository from source {}", source.id);
-        let idx = RepositoryIdx(self.repositories.len());
-        self.repositories.push(None);
-        self.source_to_repository.insert(source.id.clone(), idx);
-        let mut repositories = HashMap::new();
-        if let Some(dependencies) = &config.repositories {
             for (name, source) in dependencies {
                 let child_path = path.child(name);
                 let source = self.patch_source(&child_path, source.clone());
-                repositories.insert(name.clone(), self.load_source(source, update, &child_path)?);
+                repositories.insert(
+                    name.to_string(),
+                    self.load_source(source, update, &child_path)?,
+                );
             }
         }
-        let repository = Repository {
-            idx,
-            source,
-            config,
-            repositories: repositories
-                .into_iter()
-                .map(|(key, value)| (key.into(), value))
-                .collect::<::std::collections::HashMap<_, _>>(),
-        };
-        self.repositories[idx] = Some(repository);
-        Ok(idx)
+        Ok(repositories)
     }
 }
 
@@ -399,8 +445,6 @@ mod tests {
         fn repository_idx(&self, path: &str) -> RepositoryIdx {
             path.split('/').fold(self.root, |current, alias| {
                 self.loader.repositories[current]
-                    .as_ref()
-                    .unwrap()
                     .repositories
                     .get(alias)
                     .copied()
@@ -410,8 +454,6 @@ mod tests {
 
         fn assert_source_dir(&self, path: &str, expected: &str) {
             let source_dir = &self.loader.repositories[self.repository_idx(path)]
-                .as_ref()
-                .unwrap()
                 .source
                 .dir;
             assert_eq!(
@@ -736,54 +778,15 @@ mod tests {
         loaded.assert_unused_patches(&[]);
     }
 
-    fn assert_shared_source_order(
-        declaration_order: [&str; 2],
-        expected_patch: &str,
-        expected_unused: &str,
-    ) {
-        let dir = tempfile::tempdir().unwrap();
-        write_repository(
-            &dir.path().join("shared"),
-            r#"
-            [repositories]
-            dep = { path = "unpatched-dep" }
-            "#,
-        );
-        write_repository(&dir.path().join("patch-a"), r#"name = "a""#);
-        write_repository(&dir.path().join("patch-b"), r#"name = "b""#);
-        let declarations = declaration_order.map(|alias| (alias, path_source("shared")));
-        let loaded = LoadedRepositories::load(
-            dir.path(),
-            &declarations,
-            &[
-                ("a/dep", path_source("patch-a")),
-                ("b/dep", path_source("patch-b")),
-            ],
-        );
-
-        loaded.assert_same_repository("a", "b");
-        loaded.assert_source_dir("a/dep", expected_patch);
-        loaded.assert_unused_patches(&[expected_unused]);
-    }
-
+    /// Distinct patches are honored when two aliases share the same source.
     #[test]
-    fn shared_source_uses_a_patch_when_a_loads_first() {
-        assert_shared_source_order(["a", "b"], "patch-a", "b/dep");
-    }
-
-    #[test]
-    fn shared_source_uses_b_patch_when_b_loads_first() {
-        assert_shared_source_order(["b", "a"], "patch-b", "a/dep");
-    }
-
-    #[test]
-    fn one_sided_patch_is_used_when_its_declaration_loads_first() {
+    fn shared_source_resolves_each_alias_independently() {
         let (_dir, loaded) = repository_graph! {
             repo "shared" {
                 dep = path "default";
             }
-            repo "default" {}
-            repo "patched" {}
+            repo "patch-a" {}
+            repo "patch-b" {}
 
             root {
                 a = path "shared";
@@ -791,46 +794,48 @@ mod tests {
             }
 
             patches {
-                "a/dep" = path "patched";
+                "a/dep" = path "patch-a";
+                "b/dep" = path "patch-b";
             }
         };
 
-        loaded.assert_same_repository("a", "b");
         assert_sources!(loaded {
-            "a/dep" => "patched",
-            "b/dep" => "patched",
+            "a/dep" => "patch-a",
+            "b/dep" => "patch-b",
         });
         loaded.assert_unused_patches(&[]);
     }
 
+    /// A patch under one alias leaves the other alias alone in either order.
     #[test]
-    fn one_sided_patch_is_skipped_when_another_declaration_loads_first() {
-        let (_dir, loaded) = repository_graph! {
-            repo "shared" {
-                dep = path "default";
-            }
-            repo "default" {}
-            repo "patched" {}
+    fn one_sided_patch_is_independent_of_declaration_order() {
+        let dir = tempfile::tempdir().unwrap();
+        write_repository(
+            &dir.path().join("shared"),
+            r#"
+[repositories]
+dep = { path = "default" }
+"#,
+        );
+        write_repository(&dir.path().join("default"), "");
+        write_repository(&dir.path().join("patched"), "");
 
-            root {
-                b = path "shared";
-                a = path "shared";
-            }
-
-            patches {
-                "a/dep" = path "patched";
-            }
-        };
-
-        loaded.assert_same_repository("a", "b");
-        assert_sources!(loaded {
-            "a/dep" => "default",
-            "b/dep" => "default",
-        });
-        loaded.assert_unused_patches(&["a/dep"]);
+        for aliases in [["a", "b"], ["b", "a"]] {
+            let declarations = aliases.map(|alias| (alias, path_source("shared")));
+            let loaded = LoadedRepositories::load(
+                dir.path(),
+                &declarations,
+                &[("a/dep", path_source("patched"))],
+            );
+            assert_sources!(loaded {
+                "a/dep" => "patched",
+                "b/dep" => "default",
+            });
+            loaded.assert_unused_patches(&[]);
+        }
     }
 
-    /// Cycle placeholders still reject self-referential declarations.
+    /// Self-referential declarations still report a cycle.
     #[test]
     fn cycles_are_still_detected() {
         let dir = tempfile::tempdir().unwrap();
