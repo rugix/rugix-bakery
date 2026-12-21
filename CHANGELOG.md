@@ -16,7 +16,6 @@
 - Support external template repositories in `init`, both git repos and local
   directories.
 - Replace the bundled `templates.toml` manifest with `rugix-templates.toml`.
-
 - Add `--system-version` to `bake system` and `bake bundle`. It sets the release
   version and records it in predefined and verified image bundles for Rugix
   Ctrl's rollback protection. Both pipelines read bundle products from
@@ -28,6 +27,8 @@
   `repo/dep/nested-dep`. Each alias path can be patched independently, even when
   aliases share a repository source. For local-only patches, use
   `rugix-bakery.local.toml` and keep it out of version control.
+- Expose `core/image-populate-partitions` rule which populates partitions based
+  on a prepared image layout.
 
 ## Version 0.9.6
 
