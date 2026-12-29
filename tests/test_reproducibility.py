@@ -50,11 +50,17 @@ def test_boot_partition_is_reproducible(clean_bakes: tuple[Path, Path]) -> None:
 
 
 def test_snapshot_includes_security_updates(clean_bakes: tuple[Path, Path]) -> None:
-    """The pinned system contains a fix that only the security archive provided."""
+    """The pinned system uses all suites and contains a fix from the security archive."""
+    contents = {}
     with tarfile.open(clean_bakes[0] / "partition-4.tar") as system:
-        status = system.extractfile("./var/lib/dpkg/status")
-        assert status is not None
-        packages = status.read().decode()
+        for path in ("etc/apt/sources.list", "var/lib/dpkg/status"):
+            file = system.extractfile(f"./{path}")
+            assert file is not None
+            contents[path] = file.read().decode()
+    sources = contents["etc/apt/sources.list"]
+    suites = re.findall(r"^deb \[.*\] \S+ (\S+) main\b", sources, re.MULTILINE)
+    assert suites == ["bookworm", "bookworm-updates", "bookworm-security"]
+    packages = contents["var/lib/dpkg/status"]
     openssh = re.search(r"^Package: openssh-server\n(?:.+\n)*", packages, re.MULTILINE)
     assert openssh is not None
     # The fix for CVE-2024-6387. Debian 12.6 itself contains 1:9.2p1-2+deb12u2.
