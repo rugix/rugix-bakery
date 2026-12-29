@@ -28,14 +28,17 @@ MIRRORS=()
 
 # Check whether a Debian snapshot archive provides a suite.
 has_suite() {
-    local url="$1/dists/$2/InRelease"
+    local url="$1/dists/$2/Release"
     local status
-    status=$(curl -sSL --retry 5 -o /dev/null -w "%{http_code}" "${url}") || true
+    status=$(
+        curl -sSL --retry 5 --connect-timeout 30 --max-time 120 \
+            -o /dev/null -w "%{http_code}" "${url}"
+    ) || status="error"
     case "${status}" in
         200) return 0 ;;
         404) return 1 ;;
         *)
-            echo "Unable to check for suite '$2' at '${url}' (HTTP status ${status})." >&2
+            echo "Unable to check for suite '$2' at '${url}' (status: ${status})." >&2
             exit 1
             ;;
     esac
