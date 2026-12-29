@@ -11749,7 +11749,7 @@ pub mod sources {
     pub struct SourceFile {
         #[doc = "Path of the file in the archive.\n"]
         pub path: ::sidex::types::Str,
-        #[doc = "URL that the file has been downloaded from, without credentials.\n\nFiles that are part of Rugix Bakery have none.\n"]
+        #[doc = "URL of the file at the selected location of the source, without credentials.\n\nA file with the same digest may have been reused from another location. Files that\nare part of Rugix Bakery have no URL.\n"]
         pub url: ::std::option::Option<::sidex::types::Str>,
         #[doc = "Size of the file in bytes.\n"]
         pub size: u64,
@@ -11758,7 +11758,7 @@ pub mod sources {
     }
     #[automatically_derived]
     impl ::sidex::Shaped for SourceFile {
-        const SHAPE : & 'static :: sidex :: Shape = & :: sidex :: Shape :: new ("::rugix_bakery::sources::SourceFile" , :: sidex :: shape :: ShapeKind :: Record (:: sidex :: shape :: RecordShape :: new (& [:: sidex :: shape :: FieldShape :: new ("path" , :: sidex :: shape :: shape_of :: < :: sidex :: types :: Str > ,) . with_docs ("Path of the file in the archive.\n") , :: sidex :: shape :: FieldShape :: new ("url" , :: sidex :: shape :: shape_of :: < :: sidex :: types :: Str > ,) . with_docs ("URL that the file has been downloaded from, without credentials.\n\nFiles that are part of Rugix Bakery have none.\n") . optional () , :: sidex :: shape :: FieldShape :: new ("size" , :: sidex :: shape :: shape_of :: < u64 > ,) . with_docs ("Size of the file in bytes.\n") , :: sidex :: shape :: FieldShape :: new ("sha256" , :: sidex :: shape :: shape_of :: < :: sidex :: types :: Str > ,) . with_docs ("SHA-256 digest of the file.\n")]))) . with_docs ("A file in a source archive.\n") ;
+        const SHAPE : & 'static :: sidex :: Shape = & :: sidex :: Shape :: new ("::rugix_bakery::sources::SourceFile" , :: sidex :: shape :: ShapeKind :: Record (:: sidex :: shape :: RecordShape :: new (& [:: sidex :: shape :: FieldShape :: new ("path" , :: sidex :: shape :: shape_of :: < :: sidex :: types :: Str > ,) . with_docs ("Path of the file in the archive.\n") , :: sidex :: shape :: FieldShape :: new ("url" , :: sidex :: shape :: shape_of :: < :: sidex :: types :: Str > ,) . with_docs ("URL of the file at the selected location of the source, without credentials.\n\nA file with the same digest may have been reused from another location. Files that\nare part of Rugix Bakery have no URL.\n") . optional () , :: sidex :: shape :: FieldShape :: new ("size" , :: sidex :: shape :: shape_of :: < u64 > ,) . with_docs ("Size of the file in bytes.\n") , :: sidex :: shape :: FieldShape :: new ("sha256" , :: sidex :: shape :: shape_of :: < :: sidex :: types :: Str > ,) . with_docs ("SHA-256 digest of the file.\n")]))) . with_docs ("A file in a source archive.\n") ;
     }
     #[automatically_derived]
     impl ::sidex::Encode for SourceFile {

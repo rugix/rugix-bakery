@@ -37,10 +37,13 @@ last two locations and from GitHub are not covered by a verified index. The rule
 relies on HTTPS to authenticate them.
 
 The rule fails and lists all missing sources if it cannot find the source of a
-package. It also fails if no location provides all files that a source package
-description lists, or if two APT repositories provide different sources with the
-same name and version. It cannot detect a modified package that uses the version
-of the original package, so give modified packages their own versions.
+package. If it cannot reach snapshot.debian.org or GitHub to look for a source, it
+stops with the network error instead. It also fails if no location provides all
+files that a source package description lists, or if two APT repositories provide
+different sources with the same name and version.
+
+The rule cannot detect a modified package that uses the version of the original package,
+so give modified packages their own versions.
 
 The rule passes credentials in the URL of an APT source to the repository, but
 does not write them to the archive. Downloads of source files do not support
@@ -87,7 +90,8 @@ Rebuilding does not reproduce all of these binaries bit for bit:
 - The output of the GRUB build differs each time.
 - `u-boot-arm64.bin` depends on the architecture of the build host.
 - `u-boot-armhf-zerow.bin`, for the Raspberry Pi Zero W, was apparently built from
-  another configuration, which the archive does not contain.
+  another configuration, which the archive does not contain. Every `armhf` image for
+  `rpi-uboot` contains this binary.
 
 The `README.md` files in the `build` directories describe these differences.
 

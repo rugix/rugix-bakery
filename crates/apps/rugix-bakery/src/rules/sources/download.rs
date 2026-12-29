@@ -1,15 +1,16 @@
 //! Verified and cached downloads of source files.
 
+use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use reportify::{bail, whatever, ResultExt};
+use reportify::{bail, whatever, Report, ResultExt};
 use reqwest::blocking::{Client, Response};
 use reqwest::StatusCode;
 use url::Url;
 
-use crate::BakeryResult;
+use crate::{BakeryError, BakeryResult};
 
 use super::control::join_url;
 
@@ -63,7 +64,7 @@ pub fn public_url(url: &Url) -> String {
     url.into()
 }
 
-/// Remove the credentials of all URLs in the output of a command.
+/// Remove the credentials and queries of all URLs in an error message.
 pub fn redact_urls(output: &str) -> String {
     let mut parts = output.split("://");
     let mut redacted = parts.next().unwrap_or_default().to_owned();
@@ -72,8 +73,14 @@ pub fn redact_urls(output: &str) -> String {
             .find(|character: char| character == '/' || character.is_whitespace())
             .unwrap_or(part.len());
         let start = part[..end].rfind('@').map_or(0, |index| index + 1);
+        let end = part
+            .find(|character: char| character.is_whitespace() || "\"')>".contains(character))
+            .unwrap_or(part.len())
+            .max(start);
+        let url = &part[start..end];
         redacted.push_str("://");
-        redacted.push_str(&part[start..]);
+        redacted.push_str(url.split('?').next().unwrap_or_default());
+        redacted.push_str(&part[end..]);
     }
     redacted
 }
@@ -115,10 +122,7 @@ impl Downloader {
     /// Request a document over HTTPS. Returns `None` if it does not exist.
     pub fn get(&self, url: &Url) -> BakeryResult<Option<Vec<u8>>> {
         retry(&self.https_client, url, |response| {
-            Ok(response
-                .bytes()
-                .whatever("unable to read HTTP response")?
-                .to_vec())
+            Ok(response.bytes().map_err(network_error)?.to_vec())
         })
     }
 
@@ -132,9 +136,7 @@ impl Downloader {
         let download = retry(&self.client, &file.url, |mut response| {
             let mut download = tempfile::NamedTempFile::new_in(&self.cache)
                 .whatever("unable to create source download")?;
-            response
-                .copy_to(&mut download)
-                .whatever("unable to download source file")?;
+            response.copy_to(&mut download).map_err(network_error)?;
             Ok(download)
         })?
         .ok_or_else(|| whatever!("source file {url} does not exist"))?;
@@ -168,7 +170,7 @@ fn retry<T>(
                 permanent = status.is_client_error() && status != StatusCode::TOO_MANY_REQUESTS;
                 Err(whatever!("server responded with {status}"))
             }
-            Err(error) => Err(error).whatever("unable to send HTTP request"),
+            Err(error) => Err(network_error(error)),
         };
         let url = public_url(url);
         match result {
@@ -185,16 +187,30 @@ fn retry<T>(
     }
 }
 
+/// Describe a network error without the secrets of URLs, including those of redirects.
+fn network_error(error: reqwest::Error) -> Report<BakeryError> {
+    let error = error.without_url();
+    let mut description = error.to_string();
+    let mut source = error.source();
+    while let Some(error) = source {
+        description.push_str(&format!(": {error}"));
+        source = error.source();
+    }
+    whatever!("{}", redact_urls(&description))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Only the credentials disappear, also with several URLs and `@` in other places.
+    /// Only secrets disappear, also with several URLs and `@` or `?` in other places.
     #[test]
     fn redact_credentials() {
         assert_eq!(
-            redact_urls("E: http://user:p@ss@host/a@b tor+https://token@host https://host x@y"),
-            "E: http://host/a@b tor+https://host https://host x@y"
+            redact_urls(
+                "http://user:p@ss@host/a@b tor+https://token@host (https://host/a?b=c) x@y?"
+            ),
+            "http://host/a@b tor+https://host (https://host/a) x@y?"
         );
     }
 }

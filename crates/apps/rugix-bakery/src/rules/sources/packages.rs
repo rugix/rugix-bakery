@@ -117,8 +117,8 @@ pub fn check_complete(id: &SourceId, files: &[RemoteFile], dsc: &[u8]) -> Bakery
 /// Locations of source packages.
 pub struct PackageSources<'a> {
     downloader: &'a Downloader,
-    /// Files listed in the source indexes of the APT sources.
-    indexed: BTreeMap<SourceId, Vec<RemoteFile>>,
+    /// Files listed in the source indexes of the APT sources, by repository.
+    indexed: BTreeMap<SourceId, Vec<Vec<RemoteFile>>>,
     /// Pool directories of indexed source packages with the same name.
     directories: BTreeMap<String, BTreeSet<Url>>,
 }
@@ -132,7 +132,7 @@ impl<'a> PackageSources<'a> {
         downloader: &'a Downloader,
     ) -> BakeryResult<Self> {
         let names: BTreeSet<&str> = required.iter().map(|id| id.name.as_str()).collect();
-        let mut indexed = BTreeMap::<_, Vec<RemoteFile>>::new();
+        let mut indexed = BTreeMap::<_, Vec<Vec<RemoteFile>>>::new();
         let mut directories = BTreeMap::<_, BTreeSet<_>>::new();
         for (repository, index) in update_indexes(rootfs, workspace)? {
             for paragraph in paragraphs(&index) {
@@ -144,18 +144,17 @@ impl<'a> PackageSources<'a> {
                 let id = source_id(name, paragraph.require("version")?);
                 if required.contains(&id) {
                     let files = paragraph.files(&directory)?;
-                    if let Some(other) = indexed.get(&id) {
+                    let repositories = indexed.entry(id).or_default();
+                    if let Some(other) = repositories.first() {
                         if contents(other) != contents(&files) {
                             bail!(
-                                "{} and {} provide different sources for {} {}",
+                                "{} and {} provide different sources for {name}",
                                 public_url(&other[0].url),
                                 public_url(&files[0].url),
-                                id.name,
-                                id.version
                             );
                         }
                     }
-                    indexed.insert(id, files);
+                    repositories.push(files);
                 }
                 directories
                     .entry(name.to_owned())
@@ -175,20 +174,17 @@ impl<'a> PackageSources<'a> {
     /// Archives drop superseded versions from their indexes, and those of unsupported
     /// releases may list files that they have deleted. Debian keeps all versions as
     /// snapshots, and other archives often keep the files in their pool.
+    ///
+    /// Returns an error if a location cannot be checked, as the source is not known to be
+    /// missing then. Pools are an exception because they may not support HTTPS.
     pub fn search<'b>(
         &'b self,
         id: &'b SourceId,
-    ) -> Box<dyn Iterator<Item = Vec<RemoteFile>> + 'b> {
-        let available = move |result: BakeryResult<_>| {
-            result.unwrap_or_else(|error| {
-                warn!(?error, "unable to search {} {}", id.name, id.version);
-                None
-            })
-        };
+    ) -> Box<dyn Iterator<Item = BakeryResult<Vec<RemoteFile>>> + 'b> {
         if id.name == RUGIX_SOURCE {
-            return Box::new(iter::once_with(|| self.find_rugix(id)).filter_map(available));
+            return Box::new(iter::once_with(|| self.find_rugix(id)).filter_map(Result::transpose));
         }
-        let indexed = self.indexed.get(id);
+        let indexed = self.indexed.get(id).map(Vec::as_slice).unwrap_or_default();
         let pools = self.directories.get(&id.name[..]).into_iter().flatten();
         let pools = pools.map(|directory| {
             let mut directory = directory.clone();
@@ -197,15 +193,19 @@ impl<'a> PackageSources<'a> {
                     .set_scheme("https")
                     .expect("HTTP URLs can be converted to HTTPS");
             }
-            self.find_unsigned(id, &directory)
+            Ok(self.find_unsigned(id, &directory).unwrap_or_else(|error| {
+                warn!(?error, "unable to search {}", public_url(&directory));
+                None
+            }))
         });
         let others = iter::once_with(|| self.find_snapshot(id))
             .chain(pools)
-            .filter_map(available)
-            .filter(move |files| {
-                indexed.is_none_or(|indexed| contents(indexed) == contents(files))
+            .filter_map(Result::transpose)
+            .filter(|files| match (files, indexed.first()) {
+                (Ok(files), Some(indexed)) => contents(files) == contents(indexed),
+                _ => true,
             });
-        Box::new(indexed.cloned().into_iter().chain(others))
+        Box::new(indexed.iter().cloned().map(Ok).chain(others))
     }
 
     /// Find a source package in a directory without a signed index.

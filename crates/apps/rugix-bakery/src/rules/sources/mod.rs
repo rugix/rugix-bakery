@@ -92,14 +92,19 @@ pub fn execute() -> BakeryResult<()> {
     let mut missing = Vec::new();
     for id in &required {
         let mut candidates = match components.get(id) {
-            Some(component) => Box::new(component.source()?.map(|source| vec![source]).into_iter()),
+            Some(component) => Box::new(
+                component
+                    .source()?
+                    .map(|source| Ok(vec![source]))
+                    .into_iter(),
+            ),
             None => package_sources.search(id),
         }
         .peekable();
-        if candidates.peek().is_some() {
-            found.push((id, candidates));
-        } else {
-            missing.push(describe_source(id, &installed));
+        match candidates.next_if(Result::is_err) {
+            Some(Err(error)) => return Err(error),
+            _ if candidates.peek().is_some() => found.push((id, candidates)),
+            _ => missing.push(describe_source(id, &installed)),
         }
     }
     if !missing.is_empty() {
@@ -111,13 +116,18 @@ pub fn execute() -> BakeryResult<()> {
     }
 
     let total = found.len();
-    for (index, (id, mut candidates)) in found.into_iter().enumerate() {
+    for (index, (id, candidates)) in found.into_iter().enumerate() {
         info!("[{}/{total}] {} {}", index + 1, id.name, id.version);
-        let downloaded = candidates.find_map(|files| {
-            download(&downloader, id, files)
-                .inspect_err(|error| warn!(?error, "unable to use a location of {}", id.name))
-                .ok()
-        });
+        let mut downloaded = None;
+        for files in candidates {
+            match download(&downloader, id, files?) {
+                Ok(files) => {
+                    downloaded = Some(files);
+                    break;
+                }
+                Err(error) => warn!(?error, "unable to use a location of {}", id.name),
+            }
+        }
         let Some(downloaded) = downloaded else {
             bail!(
                 "unable to download the source of {}",

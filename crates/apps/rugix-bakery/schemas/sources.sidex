@@ -81,9 +81,10 @@ record ExemptSource {
 record SourceFile {
     /// Path of the file in the archive.
     path: string,
-    /// URL that the file has been downloaded from, without credentials.
+    /// URL of the file at the selected location of the source, without credentials.
     ///
-    /// Files that are part of Rugix Bakery have none.
+    /// A file with the same digest may have been reused from another location. Files that
+    /// are part of Rugix Bakery have no URL.
     url?: string,
     /// Size of the file in bytes.
     size: u64,
