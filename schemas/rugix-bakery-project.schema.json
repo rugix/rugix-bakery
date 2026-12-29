@@ -478,6 +478,20 @@
         }
       ]
     },
+    "rugix_bakery.sources.SourcesConfig": {
+      "type": "object",
+      "description": "Selection of the sources in a source archive.",
+      "properties": {
+        "exemptions": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [],
+      "unevaluatedProperties": false
+    },
     "rugix_bakery.systems.Architecture": {
       "enum": [
         "amd64",
@@ -546,6 +560,9 @@
         },
         "bundle": {
           "$ref": "#/$defs/rugix_bakery.systems.SystemBundleConfig"
+        },
+        "sources": {
+          "$ref": "#/$defs/rugix_bakery.sources.SourcesConfig"
         },
         "options": {
           "$ref": "#/$defs/rugix_bakery.systems.SystemOptions"

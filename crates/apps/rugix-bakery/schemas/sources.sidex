@@ -1,0 +1,82 @@
+//! Source archives of systems.
+
+/// Selection of the sources in a source archive.
+record SourcesConfig {
+    /// Source packages and components to leave out, with the reason for each.
+    ///
+    /// The manifest of the archive records the reasons.
+    exemptions?: [string: string],
+}
+
+/// Contents of a source archive, stored as `manifest.json` in the archive.
+record SourceManifest {
+    /// Binary packages installed in the system.
+    packages: [InstalledPackage],
+    /// Sources of the installed packages and of components that Rugix Bakery adds.
+    sources: [Source],
+}
+
+/// An installed binary package.
+record InstalledPackage {
+    name: string,
+    version: string,
+    architecture: string,
+    /// Sources that the package has been built from.
+    sources: [SourceId],
+}
+
+/// Identity of a source package or component.
+#[rust(derive(PartialEq, Eq, PartialOrd, Ord))]
+record SourceId {
+    kind: SourceKind,
+    name: string,
+    version: string,
+}
+
+/// Origin of a source package or component.
+#[json(tagged = externally, rename_all = "kebab-case")]
+#[rust(derive(Copy, PartialEq, Eq, PartialOrd, Ord))]
+variant SourceKind {
+    /// Debian source package, including packages of Debian derivatives.
+    Debian,
+    /// Component that Rugix Bakery adds to a system.
+    Bakery,
+}
+
+/// A source package or component.
+record Source {
+    #[json(inline)]
+    id: SourceId,
+    content: SourceContent,
+}
+
+/// Content of a source package or component.
+#[json(tag = "type", rename_all = "kebab-case")]
+variant SourceContent {
+    /// The archive contains the source.
+    Included: IncludedSource,
+    /// The configuration leaves out the source.
+    Exempt: ExemptSource,
+}
+
+/// Files of an included source.
+record IncludedSource {
+    files: [SourceFile],
+}
+
+/// Explanation for a missing source.
+record ExemptSource {
+    reason: string,
+}
+
+/// A file in a source archive.
+record SourceFile {
+    /// Path of the file in the archive.
+    path: string,
+    /// URL that the file has been downloaded from. Files of Rugix Bakery have none.
+    url?: string,
+    /// Size of the file in bytes.
+    size: u64,
+    /// SHA-256 digest of the file.
+    sha256: string,
+}

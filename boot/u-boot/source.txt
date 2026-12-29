@@ -1,0 +1,1 @@
+2023.10 669994eab941bdfb00981bd174713fe4ae414bba6190707ecba8b23d74dde037 https://github.com/u-boot/u-boot/archive/refs/tags/v2023.10.zip

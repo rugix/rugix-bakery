@@ -3,6 +3,7 @@
 import foreign::{NumBytes, ChunkerAlgorithm}
 import rules::{RuleInvocation, ArtifactSource}
 import images::{ImageLayout, SquashfsOptions}
+import sources::SourcesConfig
 
 record SystemConfig {
     /// Layer the image is based on.
@@ -21,6 +22,8 @@ record SystemConfig {
     outputs?: [string: ArtifactSource],
     /// Update bundle metadata and predefined pipeline encoding.
     bundle?: SystemBundleConfig,
+    /// Publish the sources of a Debian system as `sources.tar`.
+    sources?: SourcesConfig,
     /// Additional options.
     options?: SystemOptions,
 }
