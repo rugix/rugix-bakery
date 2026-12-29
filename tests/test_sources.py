@@ -23,7 +23,9 @@ RASPBERRY_PI_KEY = (
 )
 
 # `hostname 3.24` is only available as a Debian snapshot. The index of the Raspberry Pi
-# archive omits `raspi-config 20260730`, but its pool still contains the files.
+# archive omits `raspi-config 20260730`, but its pool still contains the files. If they
+# disappear, pick another superseded version from
+# https://archive.raspberrypi.com/debian/pool/main/r/raspi-config/.
 STATUS = """\
 Package: hostname
 Status: install ok installed
@@ -47,6 +49,12 @@ Status: install ok installed
 Architecture: amd64
 Version: 1:1.0
 
+Package: rugix-ctrl-musl
+Status: install ok installed
+Architecture: amd64
+Version: 1.5.1
+Source: rugix-debian
+
 Package: removed-app
 Status: deinstall ok config-files
 Architecture: amd64
@@ -56,14 +64,15 @@ Version: 1.0
 RECIPE_STEP = """\
 #!/bin/sh
 set -eu
-mkdir -p "$RUGIX_ROOT_DIR/etc/apt/sources.list.d" \\
+mkdir -p "$RUGIX_ROOT_DIR/etc/apt/sources.list.d" "$RUGIX_ROOT_DIR/usr/share/apt" \\
     "$RUGIX_ROOT_DIR/usr/share/keyrings" "$RUGIX_ROOT_DIR/var/lib/dpkg"
 cp /usr/share/keyrings/debian-archive-keyring.gpg "$RUGIX_ROOT_DIR/usr/share/keyrings"
 gpg --dearmor < "$RECIPE_DIR/raspberrypi.gpg.key" \\
     > "$RUGIX_ROOT_DIR/usr/share/keyrings/raspberrypi.gpg"
 cp "$RECIPE_DIR/status" "$RUGIX_ROOT_DIR/var/lib/dpkg/status"
-cat > "$RUGIX_ROOT_DIR/etc/apt/sources.list" <<EOF
-deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://snapshot.debian.org/archive/debian/20260901T000000Z/ trixie main
+ln -s /usr/share/apt/debian.list "$RUGIX_ROOT_DIR/etc/apt/sources.list.d/debian.list"
+cat > "$RUGIX_ROOT_DIR/usr/share/apt/debian.list" <<EOF
+deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://user:secret@snapshot.debian.org/archive/debian/20260901T000000Z/ trixie main
 EOF
 cat > "$RUGIX_ROOT_DIR/etc/apt/sources.list.d/raspi.sources" <<EOF
 Types: deb
@@ -78,7 +87,7 @@ EOF
 def test_archive_contains_exact_sources(
     env_project: BakeryBuilder, capfd: pytest.CaptureFixture[str]
 ) -> None:
-    """Sources come from indexes, snapshots, vendor pools, and Rugix Bakery itself."""
+    """Sources come from indexes, snapshots, vendor pools, releases, and Rugix Bakery."""
     project = env_project.project_dir
     (project / "layers/unfinished.toml").unlink()
     (project / "layers/base.toml").write_text('root = true\nrecipes = ["base"]\n')
@@ -106,10 +115,14 @@ def test_archive_contains_exact_sources(
     assert not archive.exists()
 
     reason = "Developed in-house."
+    # GRUB is not a Debian package here, so an exemption of the package has no effect.
     config.write_text(
-        config.read_text() + f'exemptions = {{ product-app = "{reason}" }}\n'
+        config.read_text()
+        + f'exemptions.debian = {{ product-app = "{reason}", grub = "Unused." }}\n'
     )
     env_project.run(bake)
+    output = capfd.readouterr()
+    assert "secret" not in output.out + output.err
 
     contents = {}
     with tarfile.open(archive) as sources:
@@ -117,6 +130,7 @@ def test_archive_contains_exact_sources(
             file = sources.extractfile(member)
             if file is not None:
                 contents[member.name.removeprefix("./")] = file.read()
+    assert b"secret" not in contents["manifest.json"]
     manifest = json.loads(contents.pop("manifest.json"))
 
     packages = {package["name"]: package for package in manifest["packages"]}
@@ -125,6 +139,7 @@ def test_archive_contains_exact_sources(
         "signed-hostname",
         "raspi-config",
         "product-app",
+        "rugix-ctrl-musl",
     }
     assert [
         (source["name"], source["version"])
@@ -151,6 +166,7 @@ def test_archive_contains_exact_sources(
         "debian/raspi-config/20260730/raspi-config_20260730.dsc": (
             "https://archive.raspberrypi.com/"
         ),
+        "debian/rugix-debian/1.5.1/rugix-v1.5.1.tar.gz": "https://github.com/rugix/",
         "bakery/grub/2.12/grub-2.12.tar.gz": "https://ftpmirror.gnu.org/",
     }.items():
         assert origin in (listed[path] or "")

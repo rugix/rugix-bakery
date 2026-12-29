@@ -48,11 +48,27 @@ impl RemoteFile {
             sha256,
         })
     }
+
+    fn matches(&self, path: &Path) -> BakeryResult<bool> {
+        Ok(hex::encode(super::super::file_digest(path)?) == self.sha256)
+    }
+}
+
+/// Format a URL without its credentials, which must not end up in archives or logs.
+pub fn public_url(url: &Url) -> String {
+    let mut url = url.clone();
+    // These only fail for URLs that cannot have credentials.
+    let _ = url.set_username("");
+    let _ = url.set_password(None);
+    url.into()
 }
 
 /// HTTP client with a cache of files by digest.
 pub struct Downloader {
+    /// Client for files with known digests.
     client: Client,
+    /// Client for documents that only their transport authenticates.
+    https_client: Client,
     cache: PathBuf,
 }
 
@@ -63,20 +79,27 @@ impl Downloader {
             .ok_or_else(|| whatever!("the rule has no cache directory"))?
             .join("sources");
         fs::create_dir_all(&cache).whatever("unable to create source cache")?;
-        let client = Client::builder()
-            // Some servers declare compressed tarballs as encoded responses.
-            .no_gzip()
-            .no_deflate()
-            .connect_timeout(Duration::from_secs(30))
-            .timeout(Duration::from_secs(60 * 60))
-            .build()
-            .whatever("unable to create HTTP client")?;
-        Ok(Self { client, cache })
+        let client = |https_only| {
+            Client::builder()
+                .https_only(https_only)
+                // Some servers declare compressed tarballs as encoded responses.
+                .no_gzip()
+                .no_deflate()
+                .connect_timeout(Duration::from_secs(30))
+                .timeout(Duration::from_secs(60 * 60))
+                .build()
+                .whatever("unable to create HTTP client")
+        };
+        Ok(Self {
+            client: client(false)?,
+            https_client: client(true)?,
+            cache,
+        })
     }
 
-    /// Request a document. Returns `None` if it does not exist.
+    /// Request a document over HTTPS. Returns `None` if it does not exist.
     pub fn get(&self, url: &Url) -> BakeryResult<Option<Vec<u8>>> {
-        self.retry(url, |response| {
+        retry(&self.https_client, url, |response| {
             Ok(response
                 .bytes()
                 .whatever("unable to read HTTP response")?
@@ -86,59 +109,74 @@ impl Downloader {
 
     /// Place a verified file at the destination and return its size.
     pub fn fetch(&self, file: &RemoteFile, destination: &Path) -> BakeryResult<u64> {
-        let cached = self.cache.join(&file.sha256);
-        if !cached.exists() {
-            let download = self
-                .retry(&file.url, |mut response| {
-                    let mut download = tempfile::NamedTempFile::new_in(&self.cache)
-                        .whatever("unable to create source download")?;
-                    response
-                        .copy_to(&mut download)
-                        .whatever("unable to download source file")?;
-                    Ok(download)
-                })?
-                .ok_or_else(|| whatever!("source file {} does not exist", file.url))?;
-            let digest = hex::encode(super::super::file_digest(download.path())?);
-            if digest != file.sha256 {
-                bail!(
-                    "source file {} has SHA-256 digest {digest} instead of {}",
-                    file.url,
-                    file.sha256
-                );
-            }
-            download
-                .persist(&cached)
-                .whatever("unable to cache source file")?;
-        }
-        let mut source = File::open(&cached).whatever("unable to open cached source file")?;
-        let mut target = File::create(destination).whatever("unable to create source file")?;
+        let cached = self
+            .cache(file)?
+            .ok_or_else(|| whatever!("source file {} does not exist", public_url(&file.url)))?;
+        let mut source = File::open(cached).whatever("unable to open cached source file")?;
+        let mut target = File::create_new(destination).whatever("unable to create source file")?;
         std::io::copy(&mut source, &mut target).whatever("unable to copy source file")
     }
 
-    /// Repeat a request until it succeeds or the document turns out to be missing.
-    fn retry<T>(
-        &self,
-        url: &Url,
-        read: impl Fn(Response) -> BakeryResult<T>,
-    ) -> BakeryResult<Option<T>> {
-        let mut attempt = 1;
-        loop {
-            let result = match self.client.get(url.clone()).send() {
-                Ok(response) if response.status() == StatusCode::NOT_FOUND => return Ok(None),
-                Ok(response) if response.status().is_success() => read(response),
-                Ok(response) => Err(whatever!("server responded with {}", response.status())),
-                Err(error) => Err(error).whatever("unable to send HTTP request"),
-            };
-            match result {
-                Ok(value) => return Ok(Some(value)),
-                Err(error) if attempt == ATTEMPTS => {
-                    return Err(error).whatever_with(|_| format!("unable to download {url}"));
-                }
-                Err(error) => {
-                    tracing::warn!(%url, attempt, ?error, "download failed, retrying");
-                    std::thread::sleep(Duration::from_secs(1 << attempt));
-                    attempt += 1;
-                }
+    /// Verify and cache a file. Returns `None` if it does not exist.
+    pub fn cache(&self, file: &RemoteFile) -> BakeryResult<Option<PathBuf>> {
+        let cached = self.cache.join(&file.sha256);
+        if cached.exists() && file.matches(&cached)? {
+            return Ok(Some(cached));
+        }
+        let download = retry(&self.client, &file.url, |mut response| {
+            let mut download = tempfile::NamedTempFile::new_in(&self.cache)
+                .whatever("unable to create source download")?;
+            response
+                .copy_to(&mut download)
+                .whatever("unable to download source file")?;
+            Ok(download)
+        })?;
+        let Some(download) = download else {
+            return Ok(None);
+        };
+        if !file.matches(download.path())? {
+            bail!(
+                "source file {} does not have SHA-256 digest {}",
+                public_url(&file.url),
+                file.sha256
+            );
+        }
+        download
+            .persist(&cached)
+            .whatever("unable to cache source file")?;
+        Ok(Some(cached))
+    }
+}
+
+/// Repeat a request until it succeeds or repeating it cannot help.
+fn retry<T>(
+    client: &Client,
+    url: &Url,
+    read: impl Fn(Response) -> BakeryResult<T>,
+) -> BakeryResult<Option<T>> {
+    let mut attempt = 1;
+    loop {
+        let mut permanent = false;
+        let result = match client.get(url.clone()).send() {
+            Ok(response) if response.status() == StatusCode::NOT_FOUND => return Ok(None),
+            Ok(response) if response.status().is_success() => read(response),
+            Ok(response) => {
+                let status = response.status();
+                permanent = status.is_client_error() && status != StatusCode::TOO_MANY_REQUESTS;
+                Err(whatever!("server responded with {status}"))
+            }
+            Err(error) => Err(error).whatever("unable to send HTTP request"),
+        };
+        let url = public_url(url);
+        match result {
+            Ok(value) => return Ok(Some(value)),
+            Err(error) if permanent || attempt == ATTEMPTS => {
+                return Err(error).whatever_with(|_| format!("unable to download {url}"));
+            }
+            Err(error) => {
+                tracing::warn!(url, attempt, ?error, "download failed, retrying");
+                std::thread::sleep(Duration::from_secs(1 << attempt));
+                attempt += 1;
             }
         }
     }

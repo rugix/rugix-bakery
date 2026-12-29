@@ -2,10 +2,18 @@
 
 /// Selection of the sources in a source archive.
 record SourcesConfig {
-    /// Source packages and components to leave out, with the reason for each.
-    ///
-    /// The manifest of the archive records the reasons.
-    exemptions?: [string: string],
+    /// Sources to leave out.
+    exemptions?: SourceExemptions,
+}
+
+/// Reasons for leaving out sources, by the names of the sources.
+///
+/// The manifest of the archive records the reasons.
+record SourceExemptions {
+    /// Debian source packages.
+    debian?: [string: string],
+    /// Components that Rugix Bakery adds to a system.
+    bakery?: [string: string],
 }
 
 /// Contents of a source archive, stored as `manifest.json` in the archive.
@@ -73,7 +81,9 @@ record ExemptSource {
 record SourceFile {
     /// Path of the file in the archive.
     path: string,
-    /// URL that the file has been downloaded from. Files of Rugix Bakery have none.
+    /// URL that the file has been downloaded from, without credentials.
+    ///
+    /// Files that are part of Rugix Bakery have none.
     url?: string,
     /// Size of the file in bytes.
     size: u64,

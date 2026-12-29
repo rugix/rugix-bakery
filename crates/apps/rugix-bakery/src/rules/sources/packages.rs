@@ -1,14 +1,18 @@
 //! Installed Debian packages and the locations of their exact sources.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs;
-use std::path::Path;
+use std::fs::{self, File};
+use std::io::Read;
+use std::os::fd::{AsRawFd, FromRawFd};
+use std::path::{Path, PathBuf};
 
+use nix::fcntl::{self, OFlag, OpenHow, ResolveFlag};
 use reportify::{bail, whatever, ResultExt};
 use rugix_fs::mount::Mounted;
 use serde::Deserialize;
 use sha1::Sha1;
 use sha2::{Digest, Sha256};
+use tracing::warn;
 use url::Url;
 
 use crate::config::sources::{InstalledPackage, SourceId, SourceKind};
@@ -16,17 +20,18 @@ use crate::BakeryResult;
 
 use super::super::{command, output};
 use super::control::{join_url, paragraphs, Paragraph};
-use super::download::{Downloader, RemoteFile};
+use super::download::{public_url, Downloader, RemoteFile};
 
 /// Source package of the Rugix packages, which are only published on GitHub.
 const RUGIX_SOURCE: &str = "rugix-debian";
 
 /// Read the packages installed in a root filesystem from its dpkg database.
 pub fn installed(rootfs: &Path) -> BakeryResult<Vec<InstalledPackage>> {
-    let status = fs::read_to_string(rootfs.join("var/lib/dpkg/status"))
+    let status = fs::read(rootfs.join("var/lib/dpkg/status"))
         .whatever("unable to read the dpkg database of the root filesystem")?;
     let mut packages = Vec::new();
-    for paragraph in paragraphs(&status) {
+    // Descriptions of old packages may use other encodings than UTF-8.
+    for paragraph in paragraphs(&String::from_utf8_lossy(&status)) {
         let Some(name) = paragraph.get("package") else {
             continue;
         };
@@ -38,10 +43,7 @@ pub fn installed(rootfs: &Path) -> BakeryResult<Vec<InstalledPackage>> {
             name: name.into(),
             version: paragraph.require("version")?.into(),
             architecture: paragraph.require("architecture")?.into(),
-            sources: package_sources(name, &paragraph)
-                .whatever_with(|_| format!("unable to determine sources of package {name:?}"))?
-                .into_iter()
-                .collect(),
+            sources: package_sources(name, &paragraph)?.into_iter().collect(),
         });
     }
     packages.sort_by(|left, right| {
@@ -70,10 +72,14 @@ fn package_sources(name: &str, paragraph: &Paragraph) -> BakeryResult<BTreeSet<S
             .map(str::trim)
             .filter(|entry| !entry.is_empty())
         {
+            // Without an exact version, the source counts as missing and needs an exemption.
             let (name, version) = entry
                 .strip_suffix(')')
                 .and_then(|entry| entry.split_once(" (= "))
-                .ok_or_else(|| whatever!("invalid entry {entry:?} in field {field:?}"))?;
+                .unwrap_or_else(|| {
+                    let name = entry.split([' ', '(']).next().unwrap_or(entry);
+                    (name, "unspecified")
+                });
             sources.insert(source_id(name, version));
         }
     }
@@ -102,11 +108,11 @@ impl<'a> PackageSources<'a> {
     pub fn load(
         rootfs: &Path,
         workspace: &Path,
-        required: &[SourceId],
+        required: &BTreeSet<SourceId>,
         downloader: &'a Downloader,
     ) -> BakeryResult<Self> {
         let names: BTreeSet<&str> = required.iter().map(|id| id.name.as_str()).collect();
-        let mut indexed = BTreeMap::new();
+        let mut indexed = BTreeMap::<_, Vec<RemoteFile>>::new();
         let mut directories = BTreeMap::<_, BTreeSet<_>>::new();
         for (repository, index) in update_indexes(rootfs, workspace)? {
             for paragraph in paragraphs(&index) {
@@ -115,10 +121,20 @@ impl<'a> PackageSources<'a> {
                     continue;
                 };
                 let directory = join_url(&repository, paragraph.require("directory")?)?;
-                indexed.insert(
-                    source_id(name, paragraph.require("version")?),
-                    paragraph.files(&directory)?,
-                );
+                let id = source_id(name, paragraph.require("version")?);
+                let files = paragraph.files(&directory)?;
+                if let Some(other) = indexed.get(&id) {
+                    if contents(other) != contents(&files) {
+                        bail!(
+                            "{} and {} provide different sources for {} {}",
+                            public_url(&other[0].url),
+                            public_url(&files[0].url),
+                            id.name,
+                            id.version
+                        );
+                    }
+                }
+                indexed.insert(id, files);
                 directories
                     .entry(name.to_owned())
                     .or_default()
@@ -137,46 +153,80 @@ impl<'a> PackageSources<'a> {
     /// Archives drop superseded versions from their indexes. Those of Debian remain
     /// available as snapshots, and other archives often keep the files in their pool.
     pub fn find(&self, id: &SourceId) -> BakeryResult<Option<Vec<RemoteFile>>> {
+        if id.name == RUGIX_SOURCE {
+            return self.find_rugix(id);
+        }
         if let Some(files) = self.indexed.get(id) {
-            return Ok(Some(files.clone()));
+            // Archives of unsupported releases may list files that they no longer provide.
+            let name = dsc_name(id);
+            if let Some(dsc) = files.iter().find(|file| file.name == name) {
+                if self.downloader.cache(dsc)?.is_some() {
+                    return Ok(Some(files.clone()));
+                }
+            }
         }
         if let Some(files) = self.find_snapshot(id)? {
             return Ok(Some(files));
         }
-        let mut directories: Vec<_> = self
-            .directories
-            .get(id.name.as_str())
-            .into_iter()
-            .flatten()
-            .cloned()
-            .collect();
-        if id.name == RUGIX_SOURCE {
-            let tag = id.version.replace('~', "-");
-            directories.push(
-                format!("https://github.com/rugix/rugix/releases/download/v{tag}")
-                    .parse::<Url>()
-                    .whatever("invalid Rugix version")?,
-            );
-        }
-        for mut directory in directories {
-            // No signed index covers these files, so their transport must be secure.
+        for directory in self.directories.get(&id.name[..]).into_iter().flatten() {
+            let mut directory = directory.clone();
             if directory.scheme() == "http" {
                 directory
                     .set_scheme("https")
                     .expect("HTTP URLs can be converted to HTTPS");
             }
-            if directory.scheme() != "https" {
-                continue;
-            }
-            let name = dsc_name(id);
-            let url = join_url(&directory, &name)?;
-            if let Some(dsc) = self.downloader.get(&url)? {
-                let mut files = dsc_files(id, &dsc, &directory)?;
-                files.push(RemoteFile::with_url(&name, url, &sha256(&dsc))?);
-                return Ok(Some(files));
+            match self.find_unsigned(id, &directory) {
+                Ok(None) => {}
+                Ok(files) => return Ok(files),
+                Err(error) => {
+                    warn!(?error, "unable to search {}", public_url(&directory));
+                }
             }
         }
         Ok(None)
+    }
+
+    /// Find a source package in a directory without a signed index.
+    ///
+    /// The transport authenticates the description of the source package, which contains
+    /// the digests of the other files.
+    fn find_unsigned(
+        &self,
+        id: &SourceId,
+        directory: &Url,
+    ) -> BakeryResult<Option<Vec<RemoteFile>>> {
+        let name = dsc_name(id);
+        let url = join_url(directory, &name)?;
+        let Some(dsc) = self.downloader.get(&url)? else {
+            return Ok(None);
+        };
+        let mut files = dsc_files(id, &dsc, directory)?;
+        files.push(RemoteFile::with_url(&name, url, &sha256(&dsc))?);
+        Ok(Some(files))
+    }
+
+    /// Find the source of a Rugix release.
+    ///
+    /// The Debian source package of Rugix only contains packaging metadata.
+    fn find_rugix(&self, id: &SourceId) -> BakeryResult<Option<Vec<RemoteFile>>> {
+        let tag = format!("v{}", id.version.replace('~', "-"));
+        let repository: Url = "https://github.com/rugix/rugix"
+            .parse()
+            .expect("repository URL is valid");
+        let release = join_url(&repository, &format!("releases/download/{tag}"))?;
+        let url = join_url(&repository, &format!("archive/refs/tags/{tag}.tar.gz"))?;
+        let (Some(mut files), Some(source)) = (
+            self.find_unsigned(id, &release)?,
+            self.downloader.get(&url)?,
+        ) else {
+            return Ok(None);
+        };
+        files.push(RemoteFile::with_url(
+            &format!("rugix-{tag}.tar.gz"),
+            url,
+            &sha256(&source),
+        )?);
+        Ok(Some(files))
     }
 
     /// Find a source package in the archives of snapshot.debian.org.
@@ -232,10 +282,11 @@ impl<'a> PackageSources<'a> {
     }
 }
 
-/// Download the source indexes of a root filesystem's APT sources and verify them.
+/// Download the source indexes of a root filesystem's APT sources.
 ///
-/// Returns the URL of the repository together with each index. Unavailable repositories
-/// are skipped, as their packages may have other known locations.
+/// APT verifies them according to the options of the sources. Returns the URL of the
+/// repository together with each index. Unavailable repositories are skipped, as their
+/// packages may have other known locations.
 fn update_indexes(rootfs: &Path, workspace: &Path) -> BakeryResult<Vec<(Url, String)>> {
     let config = workspace.join("config");
     crate::utils::fs::copy_recursive(rootfs.join("etc/apt"), &config)
@@ -245,7 +296,7 @@ fn update_indexes(rootfs: &Path, workspace: &Path) -> BakeryResult<Vec<(Url, Str
         super::super::run(command("rm").arg("-rf").arg(config.join(options)))?;
     }
     fs::create_dir(config.join("apt.conf.d")).whatever("unable to create APT directory")?;
-    enable_sources(&config)?;
+    stage_sources(rootfs, &config)?;
     for directory in ["state/lists/partial", "cache/archives/partial"] {
         fs::create_dir_all(workspace.join(directory)).whatever("unable to create APT directory")?;
     }
@@ -288,7 +339,7 @@ fn update_indexes(rootfs: &Path, workspace: &Path) -> BakeryResult<Vec<(Url, Str
         .status()
         .whatever("unable to execute apt-get")?;
     if !status.success() {
-        tracing::warn!("some APT sources are unavailable");
+        warn!("some APT sources are unavailable");
     }
     let targets = output(apt().args([
         "indextargets",
@@ -299,32 +350,55 @@ fn update_indexes(rootfs: &Path, workspace: &Path) -> BakeryResult<Vec<(Url, Str
     String::from_utf8(targets.stdout)
         .whatever("invalid APT index targets")?
         .lines()
-        .map(|target| {
-            let (repository, path) = target
-                .split_once(' ')
-                .ok_or_else(|| whatever!("invalid APT index target {target:?}"))?;
-            Ok((
-                repository
-                    .parse::<Url>()
-                    .whatever("invalid APT repository URL")?,
-                fs::read_to_string(path).whatever("unable to read APT source index")?,
-            ))
+        .filter_map(|target| {
+            let (repository, path) = target.split_once(' ')?;
+            let repository = repository.parse::<Url>().ok()?;
+            if !matches!(repository.scheme(), "http" | "https") {
+                warn!("ignoring APT source with unsupported URL {repository}");
+                return None;
+            }
+            Some(
+                fs::read_to_string(path)
+                    .whatever("unable to read APT source index")
+                    .map(|index| (repository, index)),
+            )
         })
         .collect()
 }
 
-/// Replace binary packages by source packages in all APT sources.
-fn enable_sources(config: &Path) -> BakeryResult<()> {
-    let mut files = vec![config.join("sources.list")];
-    let directory = config.join("sources.list.d");
-    if directory.is_dir() {
-        for entry in fs::read_dir(directory).whatever("unable to read APT sources")? {
-            files.push(entry.whatever("unable to read APT source")?.path());
+/// Replace the APT sources in a copy of the configuration by their source packages.
+fn stage_sources(rootfs: &Path, config: &Path) -> BakeryResult<()> {
+    let directory = Path::new("sources.list.d");
+    let mut files = vec![PathBuf::from("sources.list")];
+    if config.join(directory).is_dir() {
+        for entry in fs::read_dir(config.join(directory)).whatever("unable to read APT sources")? {
+            let entry = entry.whatever("unable to read APT source")?;
+            files.push(directory.join(entry.file_name()));
         }
     }
-    for path in files.into_iter().filter(|path| path.is_file()) {
-        let content = fs::read_to_string(&path).whatever("unable to read APT source")?;
-        fs::write(path, source_entries(&content)).whatever("unable to write APT source")?;
+    let rootfs = File::open(rootfs).whatever("unable to open root filesystem")?;
+    for file in files {
+        let staged = config.join(&file);
+        if staged.symlink_metadata().is_err() {
+            continue;
+        }
+        fs::remove_file(&staged).whatever("unable to remove APT source")?;
+        // Links must resolve in the root filesystem instead of the build container.
+        let source = fcntl::openat2(
+            rootfs.as_raw_fd(),
+            &Path::new("etc/apt").join(&file),
+            OpenHow::new()
+                .flags(OFlag::O_RDONLY | OFlag::O_CLOEXEC)
+                .resolve(ResolveFlag::RESOLVE_IN_ROOT),
+        )
+        .whatever_with(|_| format!("unable to open APT source {file:?}"))?;
+        // SAFETY: The file descriptor has just been opened and has no other owner.
+        let mut source = unsafe { File::from_raw_fd(source) };
+        let mut content = String::new();
+        source
+            .read_to_string(&mut content)
+            .whatever_with(|_| format!("unable to read APT source {file:?}"))?;
+        fs::write(staged, source_entries(&content)).whatever("unable to write APT source")?;
     }
     Ok(())
 }
@@ -342,6 +416,18 @@ fn source_entries(content: &str) -> String {
                 _ => format!("{line}\n"),
             }
         })
+        .collect()
+}
+
+/// Digests of the files in a source package.
+///
+/// Repositories may sign the same source package with different keys, which only affects
+/// its description.
+fn contents(files: &[RemoteFile]) -> BTreeSet<&str> {
+    files
+        .iter()
+        .filter(|file| !file.name.ends_with(".dsc"))
+        .map(|file| file.sha256.as_str())
         .collect()
 }
 
@@ -406,7 +492,10 @@ mod tests {
                 "other 1:2"
             ]
         );
-        assert!(sources("Version: 1\nBuilt-Using: linux (>= 2)").is_err());
+        assert_eq!(
+            sources("Version: 1\nBuilt-Using: linux (>= 2)").unwrap(),
+            ["linux unspecified", "package 1"]
+        );
     }
 
     /// Both APT source formats switch to source packages and keep their options.

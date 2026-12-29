@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use reportify::{whatever, ResultExt};
+use reportify::{bail, whatever, ResultExt};
 use url::Url;
 
 use crate::BakeryResult;
@@ -24,7 +24,8 @@ impl Paragraph {
 
     /// Files of a source package that are listed with their SHA-256 digests.
     pub fn files(&self, directory: &Url) -> BakeryResult<Vec<RemoteFile>> {
-        self.require("checksums-sha256")?
+        let files = self
+            .require("checksums-sha256")?
             .lines()
             .filter(|line| !line.is_empty())
             .map(|line| {
@@ -36,7 +37,11 @@ impl Paragraph {
                 };
                 RemoteFile::new(directory, name, sha256)
             })
-            .collect()
+            .collect::<BakeryResult<Vec<_>>>()?;
+        if files.is_empty() {
+            bail!("source package has no files");
+        }
+        Ok(files)
     }
 }
 

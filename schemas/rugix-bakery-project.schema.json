@@ -478,15 +478,32 @@
         }
       ]
     },
+    "rugix_bakery.sources.SourceExemptions": {
+      "type": "object",
+      "description": "Reasons for leaving out sources, by the names of the sources.\n\nThe manifest of the archive records the reasons.",
+      "properties": {
+        "debian": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "bakery": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [],
+      "unevaluatedProperties": false
+    },
     "rugix_bakery.sources.SourcesConfig": {
       "type": "object",
       "description": "Selection of the sources in a source archive.",
       "properties": {
         "exemptions": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "string"
-          }
+          "$ref": "#/$defs/rugix_bakery.sources.SourceExemptions"
         }
       },
       "required": [],

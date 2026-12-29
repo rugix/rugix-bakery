@@ -10428,13 +10428,23 @@ pub mod sources {
     #[doc = "Selection of the sources in a source archive.\n"]
     #[derive(Clone, Debug)]
     pub struct SourcesConfig {
-        #[doc = "Source packages and components to leave out, with the reason for each.\n\nThe manifest of the archive records the reasons.\n"]
-        pub exemptions:
-            ::std::option::Option<::sidex::types::Map<::sidex::types::Str, ::sidex::types::Str>>,
+        #[doc = "Sources to leave out.\n"]
+        pub exemptions: ::std::option::Option<SourceExemptions>,
     }
     #[automatically_derived]
     impl ::sidex::Shaped for SourcesConfig {
-        const SHAPE : & 'static :: sidex :: Shape = & :: sidex :: Shape :: new ("::rugix_bakery::sources::SourcesConfig" , :: sidex :: shape :: ShapeKind :: Record (:: sidex :: shape :: RecordShape :: new (& [:: sidex :: shape :: FieldShape :: new ("exemptions" , :: sidex :: shape :: shape_of :: < :: sidex :: types :: Map < :: sidex :: types :: Str , :: sidex :: types :: Str , > > ,) . with_docs ("Source packages and components to leave out, with the reason for each.\n\nThe manifest of the archive records the reasons.\n") . optional ()]))) . with_docs ("Selection of the sources in a source archive.\n") ;
+        const SHAPE: &'static ::sidex::Shape = &::sidex::Shape::new(
+            "::rugix_bakery::sources::SourcesConfig",
+            ::sidex::shape::ShapeKind::Record(::sidex::shape::RecordShape::new(&[
+                ::sidex::shape::FieldShape::new(
+                    "exemptions",
+                    ::sidex::shape::shape_of::<SourceExemptions>,
+                )
+                .with_docs("Sources to leave out.\n")
+                .optional(),
+            ])),
+        )
+        .with_docs("Selection of the sources in a source archive.\n");
     }
     #[automatically_derived]
     impl ::sidex::Encode for SourcesConfig {
@@ -10464,18 +10474,13 @@ pub mod sources {
         fn decode(
             decoder: &mut dyn ::sidex::Decoder,
         ) -> ::std::result::Result<Self, ::sidex::DecodeError> {
-            let mut __field_0 = ::std::option::Option::<
-                ::sidex::types::Map<::sidex::types::Str, ::sidex::types::Str>,
-            >::None;
+            let mut __field_0 = ::std::option::Option::<SourceExemptions>::None;
             decoder.record(<Self as ::sidex::Shaped>::SHAPE, &mut |index, decoder| {
                 match index {
                     0usize => {
-                        __field_0 = ::std::option::Option::Some(<::sidex::types::Map<
-                            ::sidex::types::Str,
-                            ::sidex::types::Str,
-                        > as ::sidex::Decode>::decode(
-                            decoder
-                        )?)
+                        __field_0 = ::std::option::Option::Some(
+                            <SourceExemptions as ::sidex::Decode>::decode(decoder)?,
+                        )
                     }
                     _ => {}
                 }
@@ -10496,9 +10501,7 @@ pub mod sources {
         #[doc = "Sets the value of `exemptions`."]
         pub fn set_exemptions(
             &mut self,
-            exemptions: ::std::option::Option<
-                ::sidex::types::Map<::sidex::types::Str, ::sidex::types::Str>,
-            >,
+            exemptions: ::std::option::Option<SourceExemptions>,
         ) -> &mut Self {
             self.exemptions = exemptions;
             self
@@ -10506,9 +10509,7 @@ pub mod sources {
         #[doc = "Sets the value of `exemptions`."]
         pub fn with_exemptions(
             mut self,
-            exemptions: ::std::option::Option<
-                ::sidex::types::Map<::sidex::types::Str, ::sidex::types::Str>,
-            >,
+            exemptions: ::std::option::Option<SourceExemptions>,
         ) -> Self {
             self.exemptions = exemptions;
             self
@@ -10530,6 +10531,157 @@ pub mod sources {
     }
     #[automatically_derived]
     impl<'de> ::serde::Deserialize<'de> for SourcesConfig {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            deserializer: __D,
+        ) -> ::std::result::Result<Self, __D::Error> {
+            ::sidex::serde::deserialize(deserializer)
+        }
+    }
+    #[doc = "Reasons for leaving out sources, by the names of the sources.\n\nThe manifest of the archive records the reasons.\n"]
+    #[derive(Clone, Debug)]
+    pub struct SourceExemptions {
+        #[doc = "Debian source packages.\n"]
+        pub debian:
+            ::std::option::Option<::sidex::types::Map<::sidex::types::Str, ::sidex::types::Str>>,
+        #[doc = "Components that Rugix Bakery adds to a system.\n"]
+        pub bakery:
+            ::std::option::Option<::sidex::types::Map<::sidex::types::Str, ::sidex::types::Str>>,
+    }
+    #[automatically_derived]
+    impl ::sidex::Shaped for SourceExemptions {
+        const SHAPE : & 'static :: sidex :: Shape = & :: sidex :: Shape :: new ("::rugix_bakery::sources::SourceExemptions" , :: sidex :: shape :: ShapeKind :: Record (:: sidex :: shape :: RecordShape :: new (& [:: sidex :: shape :: FieldShape :: new ("debian" , :: sidex :: shape :: shape_of :: < :: sidex :: types :: Map < :: sidex :: types :: Str , :: sidex :: types :: Str , > > ,) . with_docs ("Debian source packages.\n") . optional () , :: sidex :: shape :: FieldShape :: new ("bakery" , :: sidex :: shape :: shape_of :: < :: sidex :: types :: Map < :: sidex :: types :: Str , :: sidex :: types :: Str , > > ,) . with_docs ("Components that Rugix Bakery adds to a system.\n") . optional ()]))) . with_docs ("Reasons for leaving out sources, by the names of the sources.\n\nThe manifest of the archive records the reasons.\n") ;
+    }
+    #[automatically_derived]
+    impl ::sidex::Encode for SourceExemptions {
+        fn encode(&self) -> ::sidex::View<'_> {
+            ::sidex::View::Record(self)
+        }
+    }
+    #[automatically_derived]
+    #[allow(deprecated)]
+    impl ::sidex::encode::RecordView for SourceExemptions {
+        fn shape(&self) -> &'static ::sidex::Shape {
+            <Self as ::sidex::Shaped>::SHAPE
+        }
+        fn field(&self, index: usize) -> ::std::option::Option<::sidex::View<'_>> {
+            match index {
+                0usize => self
+                    .debian
+                    .as_ref()
+                    .map(|value| ::sidex::Encode::encode(value)),
+                1usize => self
+                    .bakery
+                    .as_ref()
+                    .map(|value| ::sidex::Encode::encode(value)),
+                _ => ::std::option::Option::None,
+            }
+        }
+    }
+    #[automatically_derived]
+    #[allow(deprecated)]
+    impl ::sidex::Decode for SourceExemptions {
+        fn decode(
+            decoder: &mut dyn ::sidex::Decoder,
+        ) -> ::std::result::Result<Self, ::sidex::DecodeError> {
+            let mut __field_0 = ::std::option::Option::<
+                ::sidex::types::Map<::sidex::types::Str, ::sidex::types::Str>,
+            >::None;
+            let mut __field_1 = ::std::option::Option::<
+                ::sidex::types::Map<::sidex::types::Str, ::sidex::types::Str>,
+            >::None;
+            decoder.record(<Self as ::sidex::Shaped>::SHAPE, &mut |index, decoder| {
+                match index {
+                    0usize => {
+                        __field_0 = ::std::option::Option::Some(<::sidex::types::Map<
+                            ::sidex::types::Str,
+                            ::sidex::types::Str,
+                        > as ::sidex::Decode>::decode(
+                            decoder
+                        )?)
+                    }
+                    1usize => {
+                        __field_1 = ::std::option::Option::Some(<::sidex::types::Map<
+                            ::sidex::types::Str,
+                            ::sidex::types::Str,
+                        > as ::sidex::Decode>::decode(
+                            decoder
+                        )?)
+                    }
+                    _ => {}
+                }
+                ::std::result::Result::Ok(())
+            })?;
+            ::std::result::Result::Ok(Self {
+                debian: __field_0,
+                bakery: __field_1,
+            })
+        }
+    }
+    impl SourceExemptions {
+        #[doc = "Creates a new [`SourceExemptions`]."]
+        pub fn new() -> Self {
+            Self {
+                debian: ::std::default::Default::default(),
+                bakery: ::std::default::Default::default(),
+            }
+        }
+        #[doc = "Sets the value of `debian`."]
+        pub fn set_debian(
+            &mut self,
+            debian: ::std::option::Option<
+                ::sidex::types::Map<::sidex::types::Str, ::sidex::types::Str>,
+            >,
+        ) -> &mut Self {
+            self.debian = debian;
+            self
+        }
+        #[doc = "Sets the value of `debian`."]
+        pub fn with_debian(
+            mut self,
+            debian: ::std::option::Option<
+                ::sidex::types::Map<::sidex::types::Str, ::sidex::types::Str>,
+            >,
+        ) -> Self {
+            self.debian = debian;
+            self
+        }
+        #[doc = "Sets the value of `bakery`."]
+        pub fn set_bakery(
+            &mut self,
+            bakery: ::std::option::Option<
+                ::sidex::types::Map<::sidex::types::Str, ::sidex::types::Str>,
+            >,
+        ) -> &mut Self {
+            self.bakery = bakery;
+            self
+        }
+        #[doc = "Sets the value of `bakery`."]
+        pub fn with_bakery(
+            mut self,
+            bakery: ::std::option::Option<
+                ::sidex::types::Map<::sidex::types::Str, ::sidex::types::Str>,
+            >,
+        ) -> Self {
+            self.bakery = bakery;
+            self
+        }
+    }
+    impl ::std::default::Default for SourceExemptions {
+        fn default() -> Self {
+            Self::new()
+        }
+    }
+    #[automatically_derived]
+    impl ::serde::Serialize for SourceExemptions {
+        fn serialize<__S: ::serde::Serializer>(
+            &self,
+            serializer: __S,
+        ) -> ::std::result::Result<__S::Ok, __S::Error> {
+            ::sidex::serde::serialize(self, serializer)
+        }
+    }
+    #[automatically_derived]
+    impl<'de> ::serde::Deserialize<'de> for SourceExemptions {
         fn deserialize<__D: ::serde::Deserializer<'de>>(
             deserializer: __D,
         ) -> ::std::result::Result<Self, __D::Error> {
@@ -11597,7 +11749,7 @@ pub mod sources {
     pub struct SourceFile {
         #[doc = "Path of the file in the archive.\n"]
         pub path: ::sidex::types::Str,
-        #[doc = "URL that the file has been downloaded from. Files of Rugix Bakery have none.\n"]
+        #[doc = "URL that the file has been downloaded from, without credentials.\n\nFiles that are part of Rugix Bakery have none.\n"]
         pub url: ::std::option::Option<::sidex::types::Str>,
         #[doc = "Size of the file in bytes.\n"]
         pub size: u64,
@@ -11606,7 +11758,7 @@ pub mod sources {
     }
     #[automatically_derived]
     impl ::sidex::Shaped for SourceFile {
-        const SHAPE : & 'static :: sidex :: Shape = & :: sidex :: Shape :: new ("::rugix_bakery::sources::SourceFile" , :: sidex :: shape :: ShapeKind :: Record (:: sidex :: shape :: RecordShape :: new (& [:: sidex :: shape :: FieldShape :: new ("path" , :: sidex :: shape :: shape_of :: < :: sidex :: types :: Str > ,) . with_docs ("Path of the file in the archive.\n") , :: sidex :: shape :: FieldShape :: new ("url" , :: sidex :: shape :: shape_of :: < :: sidex :: types :: Str > ,) . with_docs ("URL that the file has been downloaded from. Files of Rugix Bakery have none.\n") . optional () , :: sidex :: shape :: FieldShape :: new ("size" , :: sidex :: shape :: shape_of :: < u64 > ,) . with_docs ("Size of the file in bytes.\n") , :: sidex :: shape :: FieldShape :: new ("sha256" , :: sidex :: shape :: shape_of :: < :: sidex :: types :: Str > ,) . with_docs ("SHA-256 digest of the file.\n")]))) . with_docs ("A file in a source archive.\n") ;
+        const SHAPE : & 'static :: sidex :: Shape = & :: sidex :: Shape :: new ("::rugix_bakery::sources::SourceFile" , :: sidex :: shape :: ShapeKind :: Record (:: sidex :: shape :: RecordShape :: new (& [:: sidex :: shape :: FieldShape :: new ("path" , :: sidex :: shape :: shape_of :: < :: sidex :: types :: Str > ,) . with_docs ("Path of the file in the archive.\n") , :: sidex :: shape :: FieldShape :: new ("url" , :: sidex :: shape :: shape_of :: < :: sidex :: types :: Str > ,) . with_docs ("URL that the file has been downloaded from, without credentials.\n\nFiles that are part of Rugix Bakery have none.\n") . optional () , :: sidex :: shape :: FieldShape :: new ("size" , :: sidex :: shape :: shape_of :: < u64 > ,) . with_docs ("Size of the file in bytes.\n") , :: sidex :: shape :: FieldShape :: new ("sha256" , :: sidex :: shape :: shape_of :: < :: sidex :: types :: Str > ,) . with_docs ("SHA-256 digest of the file.\n")]))) . with_docs ("A file in a source archive.\n") ;
     }
     #[automatically_derived]
     impl ::sidex::Encode for SourceFile {
