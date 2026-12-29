@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import filecmp
 import os
+import re
 import shutil
 import subprocess
+import tarfile
 from pathlib import Path
 
 import pytest
@@ -45,6 +47,18 @@ def test_system_partition_is_reproducible(clean_bakes: tuple[Path, Path]) -> Non
 def test_boot_partition_is_reproducible(clean_bakes: tuple[Path, Path]) -> None:
     """The boot partition's contents are identical."""
     _assert_identical(clean_bakes, ["partition-2.tar"])
+
+
+def test_snapshot_includes_security_updates(clean_bakes: tuple[Path, Path]) -> None:
+    """The pinned system contains a fix that only the security archive provided."""
+    with tarfile.open(clean_bakes[0] / "partition-4.tar") as system:
+        status = system.extractfile("./var/lib/dpkg/status")
+        assert status is not None
+        packages = status.read().decode()
+    openssh = re.search(r"^Package: openssh-server\n(?:.+\n)*", packages, re.MULTILINE)
+    assert openssh is not None
+    # The fix for CVE-2024-6387. Debian 12.6 itself contains 1:9.2p1-2+deb12u2.
+    assert "Version: 1:9.2p1-2+deb12u3\n" in openssh.group()
 
 
 def _assert_identical(bakes: tuple[Path, Path], names: list[str]) -> None:

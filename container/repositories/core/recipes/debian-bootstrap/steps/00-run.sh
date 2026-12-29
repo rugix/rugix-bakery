@@ -24,19 +24,48 @@ OPTS=(
     "--skip=check/qemu"
     "--architectures=${DEBIAN_ARCH}"
 )
-TARGET_MIRROR=""
+MIRRORS=()
+
+# Check whether a Debian snapshot archive provides a suite.
+has_suite() {
+    local url="$1/dists/$2/InRelease"
+    local status
+    status=$(curl -sSL --retry 5 -o /dev/null -w "%{http_code}" "${url}") || true
+    case "${status}" in
+        200) return 0 ;;
+        404) return 1 ;;
+        *)
+            echo "Unable to check for suite '$2' at '${url}' (HTTP status ${status})." >&2
+            exit 1
+            ;;
+    esac
+}
 
 if [ -n "${RECIPE_PARAM_SNAPSHOT}" ]; then
-    TARGET_MIRROR="https://snapshot.debian.org/archive/debian/${RECIPE_PARAM_SNAPSHOT}/"
-    OPTS+=("--aptopt=Acquire::Check-Valid-Until=false")
-    OPTS+=("--aptopt=Apt::Key::gpgvcommand=/usr/libexec/mmdebstrap/gpgvnoexpkeysig")
-    OPTS+=("--include=ca-certificates,mmdebstrap")
+    ARCHIVE="https://snapshot.debian.org/archive/debian/${RECIPE_PARAM_SNAPSHOT}"
+    SECURITY_ARCHIVE="https://snapshot.debian.org/archive/debian-security/${RECIPE_PARAM_SNAPSHOT}"
+
+    # Release files of snapshots expire, except those of stable releases.
+    DEB="deb [check-valid-until=no]"
+    MIRRORS+=("${DEB} ${ARCHIVE}/ ${RECIPE_PARAM_SUITE} main")
+    if has_suite "${ARCHIVE}" "${RECIPE_PARAM_SUITE}-updates"; then
+        MIRRORS+=("${DEB} ${ARCHIVE}/ ${RECIPE_PARAM_SUITE}-updates main")
+    fi
+    # Releases before Debian 11 (Bullseye) use `<suite>/updates` for security updates.
+    for security_suite in "${RECIPE_PARAM_SUITE}-security" "${RECIPE_PARAM_SUITE}/updates"; do
+        if has_suite "${SECURITY_ARCHIVE}" "${security_suite}"; then
+            MIRRORS+=("${DEB} ${SECURITY_ARCHIVE}/ ${security_suite} main")
+            break
+        fi
+    done
+
+    OPTS+=("--include=ca-certificates")
 elif [ -n "${RECIPE_PARAM_MIRROR}" ]; then
-    TARGET_MIRROR="deb [trusted=yes] ${RECIPE_PARAM_MIRROR} ${RECIPE_PARAM_SUITE} ${RECIPE_PARAM_COMPONENTS}"
+    MIRRORS+=("deb [trusted=yes] ${RECIPE_PARAM_MIRROR} ${RECIPE_PARAM_SUITE} ${RECIPE_PARAM_COMPONENTS}")
 fi
 
 mmdebstrap \
     "${OPTS[@]}" \
     "${RECIPE_PARAM_SUITE}" \
     "${RUGIX_ROOT_DIR}" \
-    ${TARGET_MIRROR:+"$TARGET_MIRROR"}
+    "${MIRRORS[@]}"

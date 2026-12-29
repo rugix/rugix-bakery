@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Pin the updates and security updates of a suite when `core/debian-bootstrap` uses
+  a `snapshot`. Previously, pinned systems silently missed both. Existing pinned
+  layers pick up the updates available at their timestamp and rebuild with newer
+  packages. Systems with a `snapshot` also no longer contain `mmdebstrap` and an
+  ineffective APT configuration file.
 - Remove the `rugix-util` debugging CLI from build containers and binary archives.
 - Update the bundled Rugix Ctrl and Rugix Bundler to Rugix 1.5.1.
   `core/sign-bundle-rugix` accepts ML-DSA signatures from replacement signers,
