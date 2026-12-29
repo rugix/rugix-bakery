@@ -4,8 +4,7 @@ set -euo pipefail
 
 export SOURCE_DATE_EPOCH="1717152985"
 
-GRUB_VERSION="2.12"
-GRUB_HASH="b30919fa5be280417c17ac561bb1650f60cfb80cc6237fa1e2b6f56154cb9c91"
+read -r GRUB_VERSION GRUB_HASH GRUB_URL </build/outside/source.txt
 
 GRUB_SRC_TAR="/build/outside/.cache/grub-${GRUB_VERSION}.tar.gz"
 
@@ -13,7 +12,7 @@ mkdir -p /build/outside/.cache
 
 if [ ! -f "${GRUB_SRC_TAR}" ]; then
     echo "Downloading Grub sources (version: ${GRUB_VERSION})..."
-    wget -O "${GRUB_SRC_TAR}" ftp://ftp.gnu.org/gnu/grub/grub-${GRUB_VERSION}.tar.gz
+    wget -O "${GRUB_SRC_TAR}" "${GRUB_URL}"
 fi
 
 echo "Checking Grub sources for integrity..."

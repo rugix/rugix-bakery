@@ -15,6 +15,7 @@ use crate::build::{Artifact, ArtifactLocation, Plan, Planner};
 use crate::config::images::{Filesystem, ImageLayout};
 use crate::config::recipes::ParameterValue;
 use crate::config::rules::ArtifactKind;
+use crate::config::sources::SourcesConfig;
 use crate::config::systems::{SystemConfig, Target};
 use crate::project::repositories::ProjectRepositories;
 use crate::BakeryResult;
@@ -45,6 +46,32 @@ pub fn plan(
         let pipeline = pipeline.for_outputs(needed);
         pipeline.resolve_layout(inputs)
     })
+}
+
+/// Archive the sources of a system, including boot components that its target adds.
+pub fn plan_sources(
+    planner: &mut Planner,
+    inputs: &BTreeMap<Str, Artifact>,
+    config: &SystemConfig,
+    sources: &SourcesConfig,
+) -> BakeryResult<Artifact> {
+    let components = match config.target {
+        Some(Target::GenericGrubEfi) => "grub",
+        Some(Target::RpiUboot) => "u-boot raspberrypi-firmware",
+        Some(Target::RpiTryboot | Target::Bsp | Target::Unknown) | None => "",
+    };
+    let outputs = planner.core_rule(
+        "debian-sources",
+        BTreeMap::from([
+            ("rootfs".into(), inputs["rootfs"].clone()),
+            ("config".into(), Artifact::json(sources)?),
+        ]),
+        BTreeMap::from([(
+            "bakery-components".into(),
+            ParameterValue::String(components.into()),
+        )]),
+    )?;
+    Ok(outputs["archive"].clone())
 }
 
 impl Pipeline {

@@ -4,8 +4,7 @@ set -euo pipefail
 
 export SOURCE_DATE_EPOCH="1700611200"
 
-UBOOT_VERSION="2023.10"
-UBOOT_HASH="669994eab941bdfb00981bd174713fe4ae414bba6190707ecba8b23d74dde037"
+read -r UBOOT_VERSION UBOOT_HASH UBOOT_URL </build/outside/source.txt
 
 UBOOT_SRC_ZIP="/build/outside/.cache/v${UBOOT_VERSION}.zip"
 
@@ -13,7 +12,7 @@ mkdir -p /build/outside/.cache
 
 if [ ! -f "${UBOOT_SRC_ZIP}" ]; then
     echo "Downloading U-Boot sources (version: ${UBOOT_VERSION})..."
-    wget -O "${UBOOT_SRC_ZIP}" https://github.com/u-boot/u-boot/archive/refs/tags/v2023.10.zip
+    wget -O "${UBOOT_SRC_ZIP}" "${UBOOT_URL}"
 fi
 
 echo "Checking U-Boot sources for integrity..."

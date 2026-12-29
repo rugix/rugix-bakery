@@ -7,6 +7,10 @@
   layers pick up the updates available at their timestamp and rebuild with newer
   packages. Systems with a `snapshot` also no longer contain `mmdebstrap` and an
   ineffective APT configuration file.
+- Add `core/debian-sources`, which archives the exact sources of all Debian packages
+  in a system. With a `[systems.<name>.sources]` table, `bake system` publishes them
+  as `sources.tar`, including the sources of the GRUB and U-Boot binaries that Rugix
+  Bakery adds. Baking fails if a source is missing and not exempt.
 - Remove the `rugix-util` debugging CLI from build containers and binary archives.
 - Update the bundled Rugix Ctrl and Rugix Bundler to Rugix 1.5.1.
   `core/sign-bundle-rugix` accepts ML-DSA signatures from replacement signers,

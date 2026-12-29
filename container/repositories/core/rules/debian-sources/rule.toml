@@ -1,0 +1,25 @@
+description = "Archive the sources of the packages installed in a Debian root filesystem."
+category = "Image Assembly"
+
+[inputs.rootfs]
+kind = "directory"
+description = "Debian root filesystem with its dpkg database and APT configuration."
+
+[inputs.config]
+kind = "file"
+description = "Exempt source packages and components in TOML or JSON format."
+default = { path = "rules/debian-sources/empty-config.toml" }
+
+[parameters.bakery-components]
+default = ""
+description = "Space-separated components that Rugix Bakery adds outside of dpkg: grub, u-boot, or raspberrypi-firmware."
+
+[execution]
+type = "run"
+command = ["rugix-bakery", "internal", "exec-rule", "debian-sources"]
+uses-cache-dir = true
+
+[execution.outputs.archive]
+kind = "file"
+path = "sources.tar"
+description = "Archive with the sources and a manifest."

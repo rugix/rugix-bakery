@@ -21,6 +21,7 @@ mod filesystems;
 mod integrity;
 mod layout;
 mod sbom;
+mod sources;
 mod standard;
 mod verified;
 
@@ -58,6 +59,7 @@ pub fn execute(name: &str) -> BakeryResult<()> {
         "prepare-boot" => standard::prepare_boot(),
         "assemble-disk" => standard::assemble_disk(),
         "sbom" => sbom::execute(),
+        "debian-sources" => sources::execute(),
         "archive-tree" => standard::archive_tree(),
         _ => bail!("unknown internal rule {name:?}"),
     }

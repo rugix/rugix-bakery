@@ -1,0 +1,185 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rugix_bakery.sources.SourceManifest",
+  "type": "object",
+  "description": "Contents of a source archive, stored as `manifest.json` in the archive.",
+  "properties": {
+    "packages": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/rugix_bakery.sources.InstalledPackage"
+      }
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/rugix_bakery.sources.Source"
+      }
+    }
+  },
+  "required": [
+    "packages",
+    "sources"
+  ],
+  "unevaluatedProperties": false,
+  "$defs": {
+    "rugix_bakery.sources.InstalledPackage": {
+      "type": "object",
+      "description": "An installed binary package.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "architecture": {
+          "type": "string"
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rugix_bakery.sources.SourceId"
+          }
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "architecture",
+        "sources"
+      ],
+      "unevaluatedProperties": false
+    },
+    "rugix_bakery.sources.Source": {
+      "type": "object",
+      "description": "A source package or component.",
+      "allOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "$ref": "#/$defs/rugix_bakery.sources.SourceKind"
+            },
+            "name": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "name",
+            "version"
+          ]
+        }
+      ],
+      "properties": {
+        "content": {
+          "$ref": "#/$defs/rugix_bakery.sources.SourceContent"
+        }
+      },
+      "required": [
+        "content"
+      ],
+      "unevaluatedProperties": false
+    },
+    "rugix_bakery.sources.SourceContent": {
+      "description": "Content of a source package or component.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "included"
+            },
+            "files": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/rugix_bakery.sources.SourceFile"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "files"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "exempt"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "reason"
+          ]
+        }
+      ]
+    },
+    "rugix_bakery.sources.SourceFile": {
+      "type": "object",
+      "description": "A file in a source archive.",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "size": {
+          "type": [
+            "integer",
+            "string"
+          ],
+          "format": "uint64",
+          "minimum": 0,
+          "pattern": "^[0-9]+$"
+        },
+        "sha256": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "size",
+        "sha256"
+      ],
+      "unevaluatedProperties": false
+    },
+    "rugix_bakery.sources.SourceId": {
+      "type": "object",
+      "description": "Identity of a source package or component.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/rugix_bakery.sources.SourceKind"
+        },
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "name",
+        "version"
+      ],
+      "unevaluatedProperties": false
+    },
+    "rugix_bakery.sources.SourceKind": {
+      "enum": [
+        "debian",
+        "bakery"
+      ],
+      "description": "Origin of a source package or component."
+    }
+  }
+}
