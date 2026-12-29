@@ -37,8 +37,8 @@ last two locations and from GitHub are not covered by a verified index. The rule
 relies on HTTPS to authenticate them.
 
 The rule fails and lists all missing sources if it cannot find the source of a
-package. If it cannot reach snapshot.debian.org or GitHub to look for a source, it
-stops with the network error instead. It also fails if no location provides all
+package. If it cannot check snapshot.debian.org or GitHub for a source, it stops
+with the error instead. It also fails if no location provides all
 files that a source package description lists, or if two APT repositories provide
 different sources with the same name and version.
 

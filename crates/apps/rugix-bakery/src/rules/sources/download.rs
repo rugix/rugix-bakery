@@ -65,24 +65,21 @@ pub fn public_url(url: &Url) -> String {
 }
 
 /// Remove the credentials and queries of all URLs in an error message.
-pub fn redact_urls(output: &str) -> String {
-    let mut parts = output.split("://");
-    let mut redacted = parts.next().unwrap_or_default().to_owned();
-    for part in parts {
-        let end = part
-            .find(|character: char| character == '/' || character.is_whitespace())
-            .unwrap_or(part.len());
-        let start = part[..end].rfind('@').map_or(0, |index| index + 1);
-        let end = part
-            .find(|character: char| character.is_whitespace() || "\"')>".contains(character))
-            .unwrap_or(part.len())
-            .max(start);
-        let url = &part[start..end];
-        redacted.push_str("://");
-        redacted.push_str(url.split('?').next().unwrap_or_default());
-        redacted.push_str(&part[end..]);
-    }
-    redacted
+pub fn redact_urls(message: &str) -> String {
+    message
+        .split_inclusive(char::is_whitespace)
+        .map(|word| {
+            let Some((scheme, rest)) = word.split_once("://") else {
+                return word.to_owned();
+            };
+            let url = rest.trim_end();
+            let whitespace = &rest[url.len()..];
+            let authority = url.split('/').next().unwrap_or_default();
+            let start = authority.rfind('@').map_or(0, |index| index + 1);
+            let public = url[start..].split('?').next().unwrap_or_default();
+            format!("{scheme}://{public}{whitespace}")
+        })
+        .collect()
 }
 
 /// HTTP client with a cache of files by digest.
@@ -208,9 +205,9 @@ mod tests {
     fn redact_credentials() {
         assert_eq!(
             redact_urls(
-                "http://user:p@ss@host/a@b tor+https://token@host (https://host/a?b=c) x@y?"
+                "http://user:p@ss@host/a@b\ntor+https://token@host (https://host/a?b=c://d&e) x@y?"
             ),
-            "http://host/a@b tor+https://host (https://host/a) x@y?"
+            "http://host/a@b\ntor+https://host (https://host/a x@y?"
         );
     }
 }

@@ -141,14 +141,15 @@ impl<'a> PackageSources<'a> {
                     continue;
                 };
                 let directory = join_url(&repository, paragraph.require("directory")?)?;
-                let id = source_id(name, paragraph.require("version")?);
+                let version = paragraph.require("version")?;
+                let id = source_id(name, version);
                 if required.contains(&id) {
                     let files = paragraph.files(&directory)?;
                     let repositories = indexed.entry(id).or_default();
                     if let Some(other) = repositories.first() {
                         if contents(other) != contents(&files) {
                             bail!(
-                                "{} and {} provide different sources for {name}",
+                                "{} and {} provide different sources for {name} {version}",
                                 public_url(&other[0].url),
                                 public_url(&files[0].url),
                             );
@@ -285,10 +286,9 @@ impl<'a> PackageSources<'a> {
         let Some(url) = urls.get(name.as_str()) else {
             return Ok(None);
         };
-        let dsc = self
-            .downloader
-            .get(url)?
-            .ok_or_else(|| whatever!("Debian snapshot does not provide {url}"))?;
+        let Some(dsc) = self.downloader.get(url)? else {
+            return Ok(None);
+        };
         if !url.path().ends_with(&hex::encode(Sha1::digest(&dsc))) {
             bail!("Debian snapshot returned an invalid file for {url}");
         }
