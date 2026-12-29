@@ -64,17 +64,17 @@ Version: 1.0
 RECIPE_STEP = """\
 #!/bin/sh
 set -eu
-mkdir -p "$RUGIX_ROOT_DIR/etc/apt/sources.list.d" "$RUGIX_ROOT_DIR/usr/share/apt" \\
-    "$RUGIX_ROOT_DIR/usr/share/keyrings" "$RUGIX_ROOT_DIR/var/lib/dpkg"
-cp /usr/share/keyrings/debian-archive-keyring.gpg "$RUGIX_ROOT_DIR/usr/share/keyrings"
-gpg --dearmor < "$RECIPE_DIR/raspberrypi.gpg.key" \\
-    > "$RUGIX_ROOT_DIR/usr/share/keyrings/raspberrypi.gpg"
-cp "$RECIPE_DIR/status" "$RUGIX_ROOT_DIR/var/lib/dpkg/status"
-ln -s /usr/share/apt/debian.list "$RUGIX_ROOT_DIR/etc/apt/sources.list.d/debian.list"
-cat > "$RUGIX_ROOT_DIR/usr/share/apt/debian.list" <<EOF
+cd "$RUGIX_ROOT_DIR"
+mkdir -p etc usr/share/apt/sources.list.d usr/share/keyrings var/lib/dpkg
+ln -s /usr/share/apt etc/apt
+ln -s /usr/share/debian.list usr/share/apt/sources.list.d/debian.list
+cp /usr/share/keyrings/debian-archive-keyring.gpg usr/share/keyrings
+gpg --dearmor < "$RECIPE_DIR/raspberrypi.gpg.key" > usr/share/keyrings/raspberrypi.gpg
+cp "$RECIPE_DIR/status" var/lib/dpkg/status
+cat > usr/share/debian.list <<EOF
 deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://user:secret@snapshot.debian.org/archive/debian/20260901T000000Z/ trixie main
 EOF
-cat > "$RUGIX_ROOT_DIR/etc/apt/sources.list.d/raspi.sources" <<EOF
+cat > usr/share/apt/sources.list.d/raspi.sources <<EOF
 Types: deb
 URIs: http://archive.raspberrypi.com/debian/
 Suites: trixie

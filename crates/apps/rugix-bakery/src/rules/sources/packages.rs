@@ -2,9 +2,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
-use std::io::Read;
-use std::os::fd::{AsRawFd, FromRawFd};
+use std::io;
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
 
 use nix::fcntl::{self, OFlag, OpenHow, ResolveFlag};
 use reportify::{bail, whatever, ResultExt};
@@ -18,16 +19,17 @@ use url::Url;
 use crate::config::sources::{InstalledPackage, SourceId, SourceKind};
 use crate::BakeryResult;
 
-use super::super::{command, output};
+use super::super::command;
 use super::control::{join_url, paragraphs, Paragraph};
-use super::download::{public_url, Downloader, RemoteFile};
+use super::download::{public_url, redact_urls, Downloader, RemoteFile};
 
 /// Source package of the Rugix packages, which are only published on GitHub.
 const RUGIX_SOURCE: &str = "rugix-debian";
 
 /// Read the packages installed in a root filesystem from its dpkg database.
 pub fn installed(rootfs: &Path) -> BakeryResult<Vec<InstalledPackage>> {
-    let status = fs::read(rootfs.join("var/lib/dpkg/status"))
+    let status = resolve(rootfs, "var/lib/dpkg/status")
+        .and_then(fs::read)
         .whatever("unable to read the dpkg database of the root filesystem")?;
     let mut packages = Vec::new();
     // Descriptions of old packages may use other encodings than UTF-8.
@@ -122,19 +124,21 @@ impl<'a> PackageSources<'a> {
                 };
                 let directory = join_url(&repository, paragraph.require("directory")?)?;
                 let id = source_id(name, paragraph.require("version")?);
-                let files = paragraph.files(&directory)?;
-                if let Some(other) = indexed.get(&id) {
-                    if contents(other) != contents(&files) {
-                        bail!(
-                            "{} and {} provide different sources for {} {}",
-                            public_url(&other[0].url),
-                            public_url(&files[0].url),
-                            id.name,
-                            id.version
-                        );
+                if required.contains(&id) {
+                    let files = paragraph.files(&directory)?;
+                    if let Some(other) = indexed.get(&id) {
+                        if contents(other) != contents(&files) {
+                            bail!(
+                                "{} and {} provide different sources for {} {}",
+                                public_url(&other[0].url),
+                                public_url(&files[0].url),
+                                id.name,
+                                id.version
+                            );
+                        }
                     }
+                    indexed.insert(id, files);
                 }
-                indexed.insert(id, files);
                 directories
                     .entry(name.to_owned())
                     .or_default()
@@ -156,16 +160,20 @@ impl<'a> PackageSources<'a> {
         if id.name == RUGIX_SOURCE {
             return self.find_rugix(id);
         }
-        if let Some(files) = self.indexed.get(id) {
-            // Archives of unsupported releases may list files that they no longer provide.
-            let name = dsc_name(id);
-            if let Some(dsc) = files.iter().find(|file| file.name == name) {
-                if self.downloader.cache(dsc)?.is_some() {
-                    return Ok(Some(files.clone()));
-                }
+        let indexed = self.indexed.get(id);
+        if let Some(files) = indexed {
+            match self.all_exist(files) {
+                Ok(true) => return Ok(Some(files.clone())),
+                // Archives of unsupported releases may list files that they have deleted.
+                Ok(false) => {}
+                Err(error) => warn!(?error, "unable to access {} {}", id.name, id.version),
             }
         }
-        if let Some(files) = self.find_snapshot(id)? {
+        // Files from other locations must match those in the index.
+        let matches = |files: &Vec<RemoteFile>| {
+            indexed.is_none_or(|indexed| contents(indexed) == contents(files))
+        };
+        if let Some(files) = self.find_snapshot(id)?.filter(matches) {
             return Ok(Some(files));
         }
         for directory in self.directories.get(&id.name[..]).into_iter().flatten() {
@@ -176,14 +184,26 @@ impl<'a> PackageSources<'a> {
                     .expect("HTTP URLs can be converted to HTTPS");
             }
             match self.find_unsigned(id, &directory) {
-                Ok(None) => {}
-                Ok(files) => return Ok(files),
+                Ok(files) => {
+                    if let Some(files) = files.filter(matches) {
+                        return Ok(Some(files));
+                    }
+                }
                 Err(error) => {
                     warn!(?error, "unable to search {}", public_url(&directory));
                 }
             }
         }
         Ok(None)
+    }
+
+    fn all_exist(&self, files: &[RemoteFile]) -> BakeryResult<bool> {
+        for file in files {
+            if !self.downloader.exists(file)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     /// Find a source package in a directory without a signed index.
@@ -202,14 +222,14 @@ impl<'a> PackageSources<'a> {
         };
         let mut files = dsc_files(id, &dsc, directory)?;
         files.push(RemoteFile::with_url(&name, url, &sha256(&dsc))?);
-        Ok(Some(files))
+        Ok(self.all_exist(&files)?.then_some(files))
     }
 
     /// Find the source of a Rugix release.
     ///
     /// The Debian source package of Rugix only contains packaging metadata.
     fn find_rugix(&self, id: &SourceId) -> BakeryResult<Option<Vec<RemoteFile>>> {
-        let tag = format!("v{}", id.version.replace('~', "-"));
+        let tag = format!("v{}", id.version.replace(['~', '+'], "-"));
         let repository: Url = "https://github.com/rugix/rugix"
             .parse()
             .expect("repository URL is valid");
@@ -289,25 +309,16 @@ impl<'a> PackageSources<'a> {
 /// packages may have other known locations.
 fn update_indexes(rootfs: &Path, workspace: &Path) -> BakeryResult<Vec<(Url, String)>> {
     let config = workspace.join("config");
-    crate::utils::fs::copy_recursive(rootfs.join("etc/apt"), &config)
-        .whatever("unable to copy the APT configuration of the root filesystem")?;
-    // Options and hooks of the target system must not affect the build.
-    for options in ["apt.conf", "apt.conf.d"] {
-        super::super::run(command("rm").arg("-rf").arg(config.join(options)))?;
-    }
-    fs::create_dir(config.join("apt.conf.d")).whatever("unable to create APT directory")?;
-    stage_sources(rootfs, &config)?;
+    stage_config(rootfs, &config)?;
     for directory in ["state/lists/partial", "cache/archives/partial"] {
         fs::create_dir_all(workspace.join(directory)).whatever("unable to create APT directory")?;
     }
 
     // Repositories refer to their keys with absolute paths.
     let _config = Mounted::bind(&config, "/etc/apt").whatever("unable to mount APT sources")?;
-    let keyrings = Path::new("usr/share/keyrings");
-    let _keyrings = rootfs
-        .join(keyrings)
-        .is_dir()
-        .then(|| Mounted::bind(rootfs.join(keyrings), Path::new("/").join(keyrings)))
+    let _keyrings = resolve(rootfs, "usr/share/keyrings")
+        .ok()
+        .map(|keyrings| Mounted::bind(keyrings, "/usr/share/keyrings"))
         .transpose()
         .whatever("unable to mount APT keyrings")?;
 
@@ -334,19 +345,19 @@ fn update_indexes(rootfs: &Path, workspace: &Path) -> BakeryResult<Vec<(Url, Str
             ]);
         apt
     };
-    let status = apt()
-        .arg("update")
-        .status()
-        .whatever("unable to execute apt-get")?;
-    if !status.success() {
+    let update = execute(apt().arg("update"))?;
+    if !update.status.success() {
         warn!("some APT sources are unavailable");
     }
-    let targets = output(apt().args([
+    let targets = execute(apt().args([
         "indextargets",
         "--format",
         "$(REPO_URI) $(FILENAME)",
         "Created-By: Sources",
     ]))?;
+    if !targets.status.success() {
+        bail!("unable to read APT source indexes");
+    }
     String::from_utf8(targets.stdout)
         .whatever("invalid APT index targets")?
         .lines()
@@ -354,7 +365,10 @@ fn update_indexes(rootfs: &Path, workspace: &Path) -> BakeryResult<Vec<(Url, Str
             let (repository, path) = target.split_once(' ')?;
             let repository = repository.parse::<Url>().ok()?;
             if !matches!(repository.scheme(), "http" | "https") {
-                warn!("ignoring APT source with unsupported URL {repository}");
+                warn!(
+                    "ignoring APT source with unsupported URL {}",
+                    public_url(&repository)
+                );
                 return None;
             }
             Some(
@@ -366,41 +380,71 @@ fn update_indexes(rootfs: &Path, workspace: &Path) -> BakeryResult<Vec<(Url, Str
         .collect()
 }
 
-/// Replace the APT sources in a copy of the configuration by their source packages.
-fn stage_sources(rootfs: &Path, config: &Path) -> BakeryResult<()> {
-    let directory = Path::new("sources.list.d");
-    let mut files = vec![PathBuf::from("sources.list")];
-    if config.join(directory).is_dir() {
-        for entry in fs::read_dir(config.join(directory)).whatever("unable to read APT sources")? {
-            let entry = entry.whatever("unable to read APT source")?;
-            files.push(directory.join(entry.file_name()));
+/// Execute an APT command and log its errors without the credentials of repositories.
+fn execute(command: &mut Command) -> BakeryResult<Output> {
+    let output = command.output().whatever("unable to execute apt-get")?;
+    for line in redact_urls(&String::from_utf8_lossy(&output.stderr)).lines() {
+        warn!("{line}");
+    }
+    Ok(output)
+}
+
+/// Copy the APT configuration of a root filesystem and enable its source packages.
+fn stage_config(rootfs: &Path, config: &Path) -> BakeryResult<()> {
+    resolve(rootfs, "etc/apt")
+        .whatever("the root filesystem has no APT configuration")
+        .and_then(|original| crate::utils::fs::copy_recursive(original, config))?;
+    // Options and hooks of the target system must not affect the build.
+    for path in ["apt.conf", "apt.conf.d", "sources.list", "sources.list.d"] {
+        super::super::run(command("rm").arg("-rf").arg(config.join(path)))?;
+    }
+    for directory in ["apt.conf.d", "sources.list.d"] {
+        fs::create_dir(config.join(directory)).whatever("unable to create APT directory")?;
+    }
+
+    let mut files = vec!["sources.list".to_owned()];
+    if let Ok(directory) = resolve(rootfs, "etc/apt/sources.list.d") {
+        for entry in fs::read_dir(directory).whatever("unable to read APT sources")? {
+            let name = entry.whatever("unable to read APT source")?.file_name();
+            let name = name.to_string_lossy();
+            if name.ends_with(".list") || name.ends_with(".sources") {
+                files.push(format!("sources.list.d/{name}"));
+            }
         }
     }
-    let rootfs = File::open(rootfs).whatever("unable to open root filesystem")?;
     for file in files {
-        let staged = config.join(&file);
-        if staged.symlink_metadata().is_err() {
+        // APT also ignores directories and broken links.
+        let Some(source) = resolve(rootfs, &format!("etc/apt/{file}"))
+            .ok()
+            .filter(|path| path.is_file())
+        else {
             continue;
-        }
-        fs::remove_file(&staged).whatever("unable to remove APT source")?;
-        // Links must resolve in the root filesystem instead of the build container.
-        let source = fcntl::openat2(
-            rootfs.as_raw_fd(),
-            &Path::new("etc/apt").join(&file),
-            OpenHow::new()
-                .flags(OFlag::O_RDONLY | OFlag::O_CLOEXEC)
-                .resolve(ResolveFlag::RESOLVE_IN_ROOT),
+        };
+        let content = fs::read(source).whatever("unable to read APT source")?;
+        fs::write(
+            config.join(file),
+            source_entries(&String::from_utf8_lossy(&content)),
         )
-        .whatever_with(|_| format!("unable to open APT source {file:?}"))?;
-        // SAFETY: The file descriptor has just been opened and has no other owner.
-        let mut source = unsafe { File::from_raw_fd(source) };
-        let mut content = String::new();
-        source
-            .read_to_string(&mut content)
-            .whatever_with(|_| format!("unable to read APT source {file:?}"))?;
-        fs::write(staged, source_entries(&content)).whatever("unable to write APT source")?;
+        .whatever("unable to write APT source")?;
     }
     Ok(())
+}
+
+/// Resolve a path like a process in the root filesystem would.
+///
+/// Without this, absolute links would refer to files of the build container.
+fn resolve(rootfs: &Path, path: &str) -> io::Result<PathBuf> {
+    let rootfs = File::open(rootfs)?;
+    let descriptor = fcntl::openat2(
+        rootfs.as_raw_fd(),
+        path,
+        OpenHow::new()
+            .flags(OFlag::O_PATH | OFlag::O_CLOEXEC)
+            .resolve(ResolveFlag::RESOLVE_IN_ROOT),
+    )?;
+    // SAFETY: The file descriptor has just been opened and has no other owner.
+    let descriptor = unsafe { OwnedFd::from_raw_fd(descriptor) };
+    fs::read_link(format!("/proc/self/fd/{}", descriptor.as_raw_fd()))
 }
 
 /// Rewrite the entries of an APT source file in either of its formats.

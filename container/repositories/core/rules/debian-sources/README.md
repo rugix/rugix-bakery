@@ -16,8 +16,10 @@ The rule looks for each source in this order:
 
 1. The source indexes of the APT sources in the root filesystem. The rule enables
    source packages for this lookup only, so the system does not need any
-   `deb-src` entries. APT verifies the indexes like it does in the system. It
-   accepts unsigned indexes only from APT sources with `trusted=yes`.
+   `deb-src` entries. APT verifies the indexes with the keys that the system
+   configures for each source, but also accepts expired indexes and keys, which
+   snapshots and archived releases need. It accepts unsigned indexes only from
+   APT sources with options that allow them, for example, `trusted=yes`.
 2. The Debian archives at [snapshot.debian.org](https://snapshot.debian.org), which
    also keep the source packages that Debian has removed from its other servers.
 3. The directories in which the APT repositories store other versions of the same
@@ -27,7 +29,9 @@ The rule looks for each source in this order:
 The source of Rugix packages comes from the Rugix releases on GitHub.
 
 Each index or source package description lists the SHA-256 digests of the source
-files, and the rule rejects files that do not match. Descriptions from the last
+files, and the rule rejects files that do not match. If an index lists files that
+the repository has deleted, the rule accepts them from the other locations only
+with the same digests. Descriptions from the last
 two locations and from GitHub are not covered by a verified index. The rule
 relies on HTTPS to authenticate them.
 
@@ -76,6 +80,13 @@ exempt sources, and the manifest records the reasons.
 without a Debian package. The standard system pipeline sets it based on the
 target. For `grub` and `u-boot`, the archive contains the upstream source and
 the configuration and scripts that Rugix Bakery uses to build them.
+Rebuilding does not reproduce all of these binaries bit for bit:
+
+- The output of the GRUB build differs each time.
+- For U-Boot, `u-boot-arm64.bin` depends on the architecture of the build host, and
+  `u-boot-armhf-zerow.bin` was apparently built from an earlier configuration. The
+  `README.md` in its `build` directory describes both.
+
 `raspberrypi-firmware` always needs an exemption. Raspberry Pi publishes its boot
 firmware without source, and Rugix Bakery does not track the kernel source of the
 accompanying device trees.
