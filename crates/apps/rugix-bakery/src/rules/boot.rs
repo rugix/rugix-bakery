@@ -7,15 +7,19 @@ use std::process::Stdio;
 use std::os::unix::fs::PermissionsExt;
 
 use reportify::{bail, ResultExt};
+use rugix_fs::mount::Mounted;
 use serde::Deserialize;
 
 use super::{check_rsa_key, command, copy_tree, epoch_command, parameters, run, signing_time};
-use crate::BakeryResult;
+use crate::config::systems::Architecture;
+use crate::utils::fs::copy_recursive;
+use crate::{paths, BakeryResult};
 
 /// Directory of systemd's EFI executables, both in Bakery and in root filesystems.
 const SYSTEMD_EFI_DIR: &str = "usr/lib/systemd/boot/efi";
 
-/// Origin of the executables selected by `core/systemd-boot` and `core/efi-stub`.
+/// Origin of the executables selected by `core/systemd-boot`, `core/efi-stub`, and
+/// `core/grub-efi`.
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum EfiSource {
@@ -23,16 +27,17 @@ enum EfiSource {
     Rootfs,
 }
 
+#[derive(Deserialize)]
+struct EfiParameters {
+    architecture: Architecture,
+    source: EfiSource,
+}
+
 pub fn select_efi(name: &str) -> BakeryResult<()> {
-    #[derive(Deserialize)]
-    struct Parameters {
-        architecture: crate::config::systems::Architecture,
-        source: EfiSource,
-    }
-    let p: Parameters = parameters()?;
+    let p: EfiParameters = parameters()?;
     let suffix = match p.architecture {
-        crate::config::systems::Architecture::Amd64 => "x64",
-        crate::config::systems::Architecture::Arm64 => "aa64",
+        Architecture::Amd64 => "x64",
+        Architecture::Arm64 => "aa64",
         _ => bail!("unsupported EFI architecture {:?}", p.architecture),
     };
     let (source, destination) = if name == "efi-stub" {
@@ -50,6 +55,41 @@ pub fn select_efi(name: &str) -> BakeryResult<()> {
         Path::new("/run/rugix/bakery/work/outputs").join(destination),
     )
     .whatever("unable to copy EFI executable")?;
+    Ok(())
+}
+
+/// Select the GRUB image of Rugix Bakery or assemble one with the GRUB of a root
+/// filesystem.
+pub fn grub_efi() -> BakeryResult<()> {
+    let p: EfiParameters = parameters()?;
+    if !matches!(p.architecture, Architecture::Amd64 | Architecture::Arm64) {
+        bail!("unsupported EFI architecture {:?}", p.architecture);
+    }
+    let architecture = p.architecture.as_str();
+    let output = Path::new("/run/rugix/bakery/work/outputs/grub.efi");
+    match p.source {
+        EfiSource::Bakery => {
+            let image = paths::boot_dir().join(format!("grub/{architecture}.efi"));
+            fs::copy(image, output).whatever("unable to copy GRUB image")?;
+        }
+        EfiSource::Rootfs => {
+            let rootfs = Path::new("/run/rugix/bakery/work/inputs/rootfs");
+            let workspace = tempfile::tempdir_in("/run/rugix/bakery/work/outputs")
+                .whatever("unable to create GRUB workspace")?;
+            copy_recursive("/run/rugix/bakery/work/rule", workspace.path())
+                .whatever("unable to copy GRUB build files")?;
+            let _mounted = Mounted::bind(workspace.path(), rootfs_file(rootfs, Path::new("tmp"))?)
+                .whatever("unable to mount GRUB workspace")?;
+            run(command("chroot").arg(rootfs).args([
+                "bash",
+                "/tmp/build.sh",
+                architecture,
+                "/tmp/grub.efi",
+            ]))?;
+            fs::copy(workspace.path().join("grub.efi"), output)
+                .whatever("unable to copy GRUB image")?;
+        }
+    }
     Ok(())
 }
 

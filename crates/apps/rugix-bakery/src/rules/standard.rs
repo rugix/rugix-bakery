@@ -10,10 +10,11 @@ use rugix_disk::{DiskId, PartitionTable};
 use serde::Deserialize;
 
 use crate::config::images::ImageLayout;
-use crate::config::systems::{Architecture, Target};
+use crate::config::systems::Target;
 use crate::oven::targets::generic_grub_efi::initialize_grub;
 use crate::oven::targets::rpi_tryboot::initialize_tryboot;
 use crate::oven::targets::rpi_uboot::initialize_uboot;
+use crate::utils::fs::copy_recursive;
 use crate::BakeryResult;
 
 use super::{command, copy_tree, parameters, run};
@@ -59,15 +60,25 @@ pub fn image_layout() -> BakeryResult<()> {
 
 /// Install boot files before computing their filesystem capacity.
 pub fn initialize_boot() -> BakeryResult<()> {
-    let p: BootParameters = parameters()?;
+    #[derive(Deserialize)]
+    struct Parameters {
+        target: Target,
+    }
+    let p: Parameters = parameters()?;
     let boot = Path::new("/run/rugix/bakery/work/outputs/boot");
     let config = Path::new("/run/rugix/bakery/work/outputs/config");
     copy_tree(Path::new("/run/rugix/bakery/work/inputs/boot"), boot)?;
     copy_tree(Path::new("/run/rugix/bakery/work/inputs/config"), config)?;
     match p.target {
         Target::RpiTryboot => initialize_tryboot(config)?,
-        Target::RpiUboot => initialize_uboot(p.architecture, config)?,
-        Target::GenericGrubEfi => initialize_grub(p.architecture, config)?,
+        Target::RpiUboot => {
+            initialize_uboot(config)?;
+            install_bootloader(config)?;
+        }
+        Target::GenericGrubEfi => {
+            initialize_grub(config)?;
+            install_bootloader(config)?;
+        }
         Target::Bsp | Target::Unknown => {}
     }
     if !matches!(p.target, Target::Bsp | Target::Unknown) {
@@ -192,11 +203,14 @@ pub fn archive_tree() -> BakeryResult<()> {
     )
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "kebab-case")]
-struct BootParameters {
-    target: Target,
-    architecture: Architecture,
+/// Copy the files of the `bootloader` input into the configuration tree.
+fn install_bootloader(config: &Path) -> BakeryResult<()> {
+    let bootloader = Path::new("/run/rugix/bakery/work/inputs/bootloader");
+    let mut files = fs::read_dir(bootloader).whatever("unable to read bootloader files")?;
+    if files.next().is_none() {
+        bail!("the boot target requires a bootloader input");
+    }
+    copy_recursive(bootloader, config).whatever("unable to copy bootloader files")
 }
 
 /// Generated boot metadata must have stable identities before downstream caching.

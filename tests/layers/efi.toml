@@ -5,6 +5,8 @@ recipes = [
     # must succeed.
     "core/rugix-ctrl-daemon",
     "special-files",
+    "core/pkg-update",
+    "grub-efi",
 ]
 
 [parameters."core/rugix-ctrl"]

@@ -146,6 +146,11 @@ def test_archive_contains_exact_sources(
         for source in packages["signed-hostname"]["sources"]
     ] == [("hostname", "3.24"), ("hostname", "3.25")]
 
+    [grub] = [
+        source["version"]
+        for source in manifest["sources"]
+        if (source["kind"], source["name"]) == ("bakery", "grub")
+    ]
     listed = {}
     exempt = {}
     for source in manifest["sources"]:
@@ -167,7 +172,7 @@ def test_archive_contains_exact_sources(
             "https://archive.raspberrypi.com/"
         ),
         "debian/rugix-debian/1.5.1/rugix-v1.5.1.tar.gz": "https://github.com/rugix/",
-        "bakery/grub/2.12/grub-2.12.tar.gz": "https://ftpmirror.gnu.org/",
+        f"bakery/grub/{grub}/grub2_{grub}.dsc": "debian.org/",
     }.items():
         assert origin in (listed[path] or "")
-    assert "bakery/grub/2.12/build/mk/mk-grub.sh" in contents
+    assert f"bakery/grub/{grub}/build/rules/grub-efi/build.sh" in contents

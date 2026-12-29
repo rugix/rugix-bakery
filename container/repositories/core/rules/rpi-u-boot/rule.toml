@@ -1,0 +1,16 @@
+description = "Build U-Boot and its first-stage boot script for Raspberry Pi."
+category = "Boot Artifacts"
+
+[parameters.architecture]
+description = "Target architecture: arm64 or armhf."
+
+[execution]
+type = "run"
+env = "u-boot"
+command = ["bash", "/run/rugix/bakery/work/rule/build.sh"]
+uses-source-date-epoch = false
+
+[execution.outputs.files]
+description = "U-Boot executables, boot.scr, and a config.txt that selects the executable for each model."
+kind = "directory"
+path = "files"

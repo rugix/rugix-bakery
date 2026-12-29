@@ -519,6 +519,13 @@
       ],
       "description": "Architecture."
     },
+    "rugix_bakery.systems.GrubSource": {
+      "enum": [
+        "bakery",
+        "rootfs"
+      ],
+      "description": "Origin of GRUB."
+    },
     "rugix_bakery.systems.SystemBundleConfig": {
       "type": "object",
       "description": "Update bundle settings. Encoding and enabling apply to the predefined pipeline.",
@@ -609,6 +616,9 @@
       "properties": {
         "use-squashfs": {
           "$ref": "#/$defs/rugix_bakery.images.SquashfsOptions"
+        },
+        "grub-source": {
+          "$ref": "#/$defs/rugix_bakery.systems.GrubSource"
         }
       },
       "required": [],

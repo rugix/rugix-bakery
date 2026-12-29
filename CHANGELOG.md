@@ -11,6 +11,11 @@
   in a system. With a `[systems.<name>.sources]` table, `bake system` publishes them
   as `sources.tar`, including the sources of the GRUB and U-Boot binaries that Rugix
   Bakery adds. Baking fails if a source is missing and not exempt.
+- Build U-Boot for `rpi-uboot` from its pinned source with `core/rpi-u-boot` instead
+  of shipping binaries. The first build downloads the compilers and the source.
+- Assemble GRUB for `generic-grub-efi` from the modules of Debian 13 (Trixie) with
+  `core/grub-efi`. Set the system option `grub-source = "rootfs"` to use the GRUB
+  packages of the system instead.
 - Add Bash, Fish and Zsh completions for `./run-bakery`. Update the launcher
   in existing projects before generating scripts. Project suggestions work
   offline after `./run-bakery pull`.

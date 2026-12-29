@@ -2,8 +2,5 @@
 
 set -euo pipefail
 
-BOOT_DIR="${RUGIX_LAYER_DIR}/roots/boot"
-
-RPI_UBOOT_SECOND_STAGE="/usr/share/rugix/boot/u-boot/bin/second.scr"
-
-cp "${RPI_UBOOT_SECOND_STAGE}" "${BOOT_DIR}"
+mkimage -A arm -O linux -T script -C none -n "Rugix Second Stage" \
+    -d "${RECIPE_DIR}/files/second.uboot.sh" "${RUGIX_LAYER_DIR}/roots/boot/second.scr"

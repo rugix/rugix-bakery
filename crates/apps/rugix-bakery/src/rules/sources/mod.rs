@@ -5,8 +5,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
-use std::io;
 use std::path::{Path, PathBuf};
+use std::{io, iter};
 
 use reportify::{bail, whatever, ResultExt};
 use serde::Deserialize;
@@ -18,7 +18,7 @@ use crate::config::sources::{
 };
 use crate::BakeryResult;
 
-use self::components::Component;
+use self::components::{Component, Origin};
 use self::download::{public_url, Downloader, RemoteFile};
 use self::packages::PackageSources;
 use super::parameters;
@@ -76,6 +76,24 @@ pub fn execute() -> BakeryResult<()> {
         }
     }
 
+    let origins = required
+        .iter()
+        .map(|id| {
+            let origin = match components.get(id) {
+                Some(component) => component.origin()?,
+                None => Some(Origin::Package(id.clone())),
+            };
+            Ok((id, origin))
+        })
+        .collect::<BakeryResult<Vec<_>>>()?;
+    let packages = origins
+        .iter()
+        .filter_map(|(_, origin)| match origin {
+            Some(Origin::Package(package)) => Some(package.clone()),
+            _ => None,
+        })
+        .collect();
+
     let workspace = tempfile::tempdir_in("/run/rugix/bakery/work/outputs")
         .whatever("unable to create source workspace")?;
     let tree = workspace.path().join("tree");
@@ -84,26 +102,22 @@ pub fn execute() -> BakeryResult<()> {
     let package_sources = PackageSources::load(
         rootfs,
         &workspace.path().join("apt"),
-        &required,
+        &packages,
         &downloader,
     )?;
 
     let mut found = Vec::new();
     let mut missing = Vec::new();
-    for id in &required {
-        let mut candidates = match components.get(id) {
-            Some(component) => Box::new(
-                component
-                    .source()?
-                    .map(|source| Ok(vec![source]))
-                    .into_iter(),
-            ),
-            None => package_sources.search(id),
+    for (id, origin) in &origins {
+        let mut candidates = match origin {
+            Some(Origin::Package(package)) => package_sources.search(package),
+            Some(Origin::File(file)) => Box::new(iter::once(Ok(vec![file.clone()]))),
+            None => Box::new(iter::empty()),
         }
         .peekable();
         match candidates.next_if(Result::is_err) {
             Some(Err(error)) => return Err(error),
-            _ if candidates.peek().is_some() => found.push((id, candidates)),
+            _ if candidates.peek().is_some() => found.push((*id, origin, candidates)),
             _ => missing.push(describe_source(id, &installed)),
         }
     }
@@ -116,11 +130,11 @@ pub fn execute() -> BakeryResult<()> {
     }
 
     let total = found.len();
-    for (index, (id, candidates)) in found.into_iter().enumerate() {
+    for (index, (id, origin, candidates)) in found.into_iter().enumerate() {
         info!("[{}/{total}] {} {}", index + 1, id.name, id.version);
         let mut downloaded = None;
         for files in candidates {
-            match download(&downloader, id, files?) {
+            match download(&downloader, origin, files?) {
                 Ok(files) => {
                     downloaded = Some(files);
                     break;
@@ -167,14 +181,14 @@ pub fn execute() -> BakeryResult<()> {
 /// Download the verified files of a source to the cache.
 fn download(
     downloader: &Downloader,
-    id: &SourceId,
+    origin: &Option<Origin>,
     files: Vec<RemoteFile>,
 ) -> BakeryResult<Vec<(RemoteFile, PathBuf)>> {
     let paths = files
         .iter()
         .map(|file| downloader.fetch(file))
         .collect::<BakeryResult<Vec<_>>>()?;
-    if id.kind == SourceKind::Debian {
+    if let Some(Origin::Package(id)) = origin {
         let index = files
             .iter()
             .position(|file| file.name.ends_with(".dsc"))

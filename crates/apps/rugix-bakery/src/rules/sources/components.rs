@@ -13,6 +13,9 @@ use crate::{paths, BakeryError, BakeryResult};
 
 use super::download::RemoteFile;
 
+/// Tooling environment of `core/rpi-u-boot` in the core repository.
+const UBOOT_ENV: &str = "envs/u-boot";
+
 /// A component that is not part of any Debian package.
 #[derive(Clone, Copy)]
 pub enum Component {
@@ -43,9 +46,10 @@ impl Component {
     }
 
     pub fn id(self) -> BakeryResult<SourceId> {
-        let version = match self.upstream()? {
-            Some(upstream) => upstream.version,
-            None => "stable".to_owned(),
+        let version = match self {
+            Self::Grub => grub_version()?,
+            Self::UBoot => uboot_release()?.0,
+            Self::RaspberryPiFirmware => "stable".to_owned(),
         };
         Ok(SourceId {
             kind: SourceKind::Bakery,
@@ -54,22 +58,34 @@ impl Component {
         })
     }
 
-    /// Upstream source, unless Rugix Bakery does not know the source of the component.
-    pub fn source(self) -> BakeryResult<Option<RemoteFile>> {
-        Ok(self.upstream()?.map(|upstream| upstream.file))
+    /// Origin of the source, unless Rugix Bakery does not know the source of the
+    /// component.
+    pub fn origin(self) -> BakeryResult<Option<Origin>> {
+        Ok(match self {
+            Self::Grub => Some(Origin::Package(SourceId {
+                kind: SourceKind::Debian,
+                name: "grub2".into(),
+                version: grub_version()?.into(),
+            })),
+            Self::UBoot => Some(Origin::File(uboot_release()?.1)),
+            Self::RaspberryPiFirmware => None,
+        })
     }
 
-    /// Add the configuration and scripts that build the component from its source.
+    /// Add the parts of the core repository that build the component from its source.
     pub fn copy_build_files(self, tree: &Path, directory: &str) -> BakeryResult<Vec<SourceFile>> {
-        let Some(source) = self.build_directory() else {
-            return Ok(Vec::new());
+        let sources: &[&str] = match self {
+            Self::Grub => &["rules/grub-efi"],
+            Self::UBoot => &["rules/rpi-u-boot", UBOOT_ENV],
+            Self::RaspberryPiFirmware => &[],
         };
-        let directory = format!("{directory}/build");
-        let target = tree.join(&directory);
-        copy_recursive(source, &target)?;
-        fs::remove_dir_all(target.join("bin")).whatever("unable to remove built binaries")?;
+        let mut pending = Vec::new();
+        for source in sources {
+            let target = tree.join(directory).join("build").join(source);
+            copy_recursive(core_repository().join(source), &target)?;
+            pending.push(target);
+        }
         let mut files = Vec::new();
-        let mut pending = vec![target];
         while let Some(path) = pending.pop() {
             if path.is_dir() {
                 for entry in fs::read_dir(&path).whatever("unable to read build files")? {
@@ -96,42 +112,38 @@ impl Component {
         files.sort_by(|left, right| left.path.cmp(&right.path));
         Ok(files)
     }
-
-    fn build_directory(self) -> Option<PathBuf> {
-        match self {
-            Self::Grub => Some(paths::boot_dir().join("grub")),
-            Self::UBoot => Some(paths::boot_dir().join("u-boot")),
-            Self::RaspberryPiFirmware => None,
-        }
-    }
-
-    /// Read the upstream release that the build scripts of the component use.
-    fn upstream(self) -> BakeryResult<Option<Upstream>> {
-        let Some(directory) = self.build_directory() else {
-            return Ok(None);
-        };
-        let content = fs::read_to_string(directory.join("source.txt"))
-            .whatever("unable to read upstream source of component")?;
-        let [version, sha256, url] = content.split_whitespace().collect::<Vec<_>>()[..] else {
-            bail!("invalid upstream source of component {:?}", self.name());
-        };
-        let extension = if url.ends_with(".zip") {
-            "zip"
-        } else {
-            "tar.gz"
-        };
-        Ok(Some(Upstream {
-            version: version.to_owned(),
-            file: RemoteFile::with_url(
-                &format!("{}-{version}.{extension}", self.name()),
-                url.parse::<Url>().whatever("invalid upstream source URL")?,
-                sha256,
-            )?,
-        }))
-    }
 }
 
-struct Upstream {
-    version: String,
-    file: RemoteFile,
+/// Origin of a source.
+pub enum Origin {
+    /// A Debian source package.
+    Package(SourceId),
+    File(RemoteFile),
+}
+
+fn core_repository() -> PathBuf {
+    paths::repositories_dir().join("core")
+}
+
+/// Read the version of the Debian packages that Rugix Bakery's GRUB image comes from.
+fn grub_version() -> BakeryResult<String> {
+    Ok(fs::read_to_string(paths::boot_dir().join("grub/version"))
+        .whatever("unable to read GRUB version")?
+        .trim()
+        .to_owned())
+}
+
+/// Read the version and source of the U-Boot release that `core/rpi-u-boot` builds.
+fn uboot_release() -> BakeryResult<(String, RemoteFile)> {
+    let content = fs::read_to_string(core_repository().join(UBOOT_ENV).join("source.txt"))
+        .whatever("unable to read U-Boot release")?;
+    let [version, sha256, url] = content.split_whitespace().collect::<Vec<_>>()[..] else {
+        bail!("invalid U-Boot release");
+    };
+    let file = RemoteFile::with_url(
+        &format!("u-boot-{version}.zip"),
+        url.parse::<Url>().whatever("invalid U-Boot source URL")?,
+        sha256,
+    )?;
+    Ok((version.to_owned(), file))
 }

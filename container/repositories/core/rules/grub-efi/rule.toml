@@ -1,0 +1,24 @@
+description = "Select a GRUB executable for Rugix's boot flow from Rugix Bakery or a root filesystem."
+category = "Boot Artifacts"
+
+[inputs.rootfs]
+kind = "directory"
+description = "Root filesystem with GRUB's tools and modules. Used only if source is rootfs."
+default = { tree = {} }
+
+[parameters.architecture]
+description = "Target architecture: amd64 or arm64."
+
+[parameters.source]
+description = "Origin of GRUB: bakery or rootfs."
+default = "bakery"
+
+[execution]
+type = "run"
+command = ["rugix-bakery", "internal", "exec-rule", "grub-efi"]
+uses-source-date-epoch = false
+
+[execution.outputs.image]
+description = "Unsigned GRUB EFI executable for the selected architecture."
+kind = "file"
+path = "grub.efi"

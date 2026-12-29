@@ -83,17 +83,14 @@ exempt sources, and the manifest records the reasons.
 
 `bakery-components` adds components that Rugix Bakery copies into an image
 without a Debian package. The standard system pipeline sets it based on the
-target. For `grub` and `u-boot`, the archive contains the upstream source and
-the configuration and scripts that Rugix Bakery uses to build them.
-Rebuilding does not reproduce all of these binaries bit for bit:
+target. For these components, the archive contains the source and the parts of the core
+repository that build them:
 
-- The output of the GRUB build differs each time.
-- `u-boot-arm64.bin` depends on the architecture of the build host.
-- `u-boot-armhf-zerow.bin`, for the Raspberry Pi Zero W, was apparently built from
-  another configuration, which the archive does not contain. Every `armhf` image for
-  `rpi-uboot` contains this binary.
-
-The `README.md` files in the `build` directories describe these differences.
+- `grub`: the Debian source package of the GRUB modules in Rugix Bakery and the rule
+  `core/grub-efi`. A system with `grub-source = "rootfs"` does not need this component
+  because the dpkg database lists its GRUB packages.
+- `u-boot`: the upstream source and the rule `core/rpi-u-boot` with its tooling
+  environment.
 
 `raspberrypi-firmware` always needs an exemption. Raspberry Pi publishes its boot
 firmware without source, and Rugix Bakery does not track the kernel source of the
@@ -116,7 +113,7 @@ The rule does not detect other software without a Debian package, for example:
 | --- | --- |
 | `manifest.json` | Installed packages, their sources, and the digest and download URL of each file |
 | `debian/<source>/<version>/` | Files of a Debian source package. `%3a` replaces the colon after an epoch |
-| `bakery/<component>/<version>/` | Upstream source of a component and its `build` files |
+| `bakery/<component>/<version>/` | Source of a component and its `build` files |
 
 The manifest follows the
 [JSON schema for source manifests](https://raw.githubusercontent.com/rugix/rugix-bakery/main/schemas/rugix-bakery-source-manifest.schema.json).
