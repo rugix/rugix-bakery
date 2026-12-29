@@ -56,6 +56,15 @@ a complete catalog for reference generation. See the
 [definition catalog guide](https://rugix.org/docs/bakery/next/reference/definition-catalogs/)
 for the metadata format and documentation workflow.
 
+## Shell Completion
+
+In an existing project, update `run-bakery` to match your Rugix Bakery
+release before generating a script. For example, to enable completion in the current Bash session, run
+`source <(./run-bakery completions bash)`. The release also includes
+`run-bakery.bash`, `run-bakery.fish` and `run-bakery.zsh`.
+See [Shell Completion](https://rugix.org/docs/bakery/next/#shell-completion)
+for installation instructions.
+
 ## Using Rugix Ctrl with Other Build Systems
 
 Choose Rugix Bakery when you want to build on Debian, Alpine Linux, or Raspberry

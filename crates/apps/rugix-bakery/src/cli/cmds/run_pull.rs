@@ -2,14 +2,18 @@
 
 use colored::Colorize;
 
-use crate::cli::{args, load_project};
+use crate::cli::{args, completions, load_project};
 use crate::config::repositories::SourceConfig;
 use crate::BakeryResult;
 
 /// Run the `pull` command.
 pub fn run(args: &args::Args) -> BakeryResult<()> {
     let project = load_project(args)?;
-    for (_, repository) in project.repositories()?.iter() {
+    let repositories = project.repositories()?;
+    if args.config.is_none() {
+        completions::refresh(project.dir(), repositories.clone());
+    }
+    for (_, repository) in repositories.iter() {
         rugix_cli::suspend(|| {
             println!(
                 "{} {} {}",

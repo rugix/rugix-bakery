@@ -15,6 +15,18 @@ PROJECT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT / "scripts"))
 import release
 
+ASSETS = (
+    "build/binaries/aarch64-unknown-linux-musl.tar",
+    "build/binaries/x86_64-unknown-linux-musl.tar",
+    "container/run-bakery",
+    "build/completions/run-bakery.bash",
+    "build/completions/run-bakery.fish",
+    "build/completions/run-bakery.zsh",
+    "build/completions/rugix-bakery.bash",
+    "build/completions/rugix-bakery.fish",
+    "build/completions/rugix-bakery.zsh",
+)
+
 
 def run(*args, **kwargs):
     return subprocess.run(
@@ -77,11 +89,7 @@ class ReleaseTests(unittest.TestCase):
         return ""
 
     def assets(self):
-        for name in (
-            "build/binaries/aarch64-unknown-linux-musl.tar",
-            "build/binaries/x86_64-unknown-linux-musl.tar",
-            "container/run-bakery",
-        ):
+        for name in ASSETS:
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("release fixture")
@@ -181,12 +189,7 @@ class ReleaseTests(unittest.TestCase):
             )
             self.assertEqual(
                 {Path(arg).name for arg in upload[5:-1]},
-                {
-                    "aarch64-unknown-linux-musl.tar",
-                    "x86_64-unknown-linux-musl.tar",
-                    "run-bakery",
-                    "SHA256SUMS",
-                },
+                {Path(path).name for path in ASSETS} | {"SHA256SUMS"},
             )
             self.commands.clear()
             self.existing["draft"] = False
