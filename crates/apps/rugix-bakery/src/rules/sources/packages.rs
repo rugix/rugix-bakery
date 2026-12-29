@@ -2,10 +2,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
-use std::io;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::{io, iter};
 
 use nix::fcntl::{self, OFlag, OpenHow, ResolveFlag};
 use reportify::{bail, whatever, ResultExt};
@@ -96,6 +96,24 @@ fn source_id(name: &str, version: &str) -> SourceId {
     }
 }
 
+/// Check that a source package has all files that its description lists.
+///
+/// Otherwise, an incomplete index could lead to a source package that cannot be unpacked.
+pub fn check_complete(id: &SourceId, files: &[RemoteFile], dsc: &[u8]) -> BakeryResult<()> {
+    let contents = contents(files);
+    for file in dsc_files(id, dsc, &files[0].url)? {
+        if contents.get(file.name.as_str()) != Some(&file.sha256.as_str()) {
+            bail!(
+                "source package {} {} does not contain {:?} from its description",
+                id.name,
+                id.version,
+                file.name
+            );
+        }
+    }
+    Ok(())
+}
+
 /// Locations of source packages.
 pub struct PackageSources<'a> {
     downloader: &'a Downloader,
@@ -152,58 +170,42 @@ impl<'a> PackageSources<'a> {
         })
     }
 
-    /// Find the files of a source package, which must match its exact version.
+    /// Search the files of a source package, starting with the preferred location.
     ///
-    /// Archives drop superseded versions from their indexes. Those of Debian remain
-    /// available as snapshots, and other archives often keep the files in their pool.
-    pub fn find(&self, id: &SourceId) -> BakeryResult<Option<Vec<RemoteFile>>> {
+    /// Archives drop superseded versions from their indexes, and those of unsupported
+    /// releases may list files that they have deleted. Debian keeps all versions as
+    /// snapshots, and other archives often keep the files in their pool.
+    pub fn search<'b>(
+        &'b self,
+        id: &'b SourceId,
+    ) -> Box<dyn Iterator<Item = Vec<RemoteFile>> + 'b> {
+        let available = move |result: BakeryResult<_>| {
+            result.unwrap_or_else(|error| {
+                warn!(?error, "unable to search {} {}", id.name, id.version);
+                None
+            })
+        };
         if id.name == RUGIX_SOURCE {
-            return self.find_rugix(id);
+            return Box::new(iter::once_with(|| self.find_rugix(id)).filter_map(available));
         }
         let indexed = self.indexed.get(id);
-        if let Some(files) = indexed {
-            match self.all_exist(files) {
-                Ok(true) => return Ok(Some(files.clone())),
-                // Archives of unsupported releases may list files that they have deleted.
-                Ok(false) => {}
-                Err(error) => warn!(?error, "unable to access {} {}", id.name, id.version),
-            }
-        }
-        // Files from other locations must match those in the index.
-        let matches = |files: &Vec<RemoteFile>| {
-            indexed.is_none_or(|indexed| contents(indexed) == contents(files))
-        };
-        if let Some(files) = self.find_snapshot(id)?.filter(matches) {
-            return Ok(Some(files));
-        }
-        for directory in self.directories.get(&id.name[..]).into_iter().flatten() {
+        let pools = self.directories.get(&id.name[..]).into_iter().flatten();
+        let pools = pools.map(|directory| {
             let mut directory = directory.clone();
             if directory.scheme() == "http" {
                 directory
                     .set_scheme("https")
                     .expect("HTTP URLs can be converted to HTTPS");
             }
-            match self.find_unsigned(id, &directory) {
-                Ok(files) => {
-                    if let Some(files) = files.filter(matches) {
-                        return Ok(Some(files));
-                    }
-                }
-                Err(error) => {
-                    warn!(?error, "unable to search {}", public_url(&directory));
-                }
-            }
-        }
-        Ok(None)
-    }
-
-    fn all_exist(&self, files: &[RemoteFile]) -> BakeryResult<bool> {
-        for file in files {
-            if !self.downloader.exists(file)? {
-                return Ok(false);
-            }
-        }
-        Ok(true)
+            self.find_unsigned(id, &directory)
+        });
+        let others = iter::once_with(|| self.find_snapshot(id))
+            .chain(pools)
+            .filter_map(available)
+            .filter(move |files| {
+                indexed.is_none_or(|indexed| contents(indexed) == contents(files))
+            });
+        Box::new(indexed.cloned().into_iter().chain(others))
     }
 
     /// Find a source package in a directory without a signed index.
@@ -222,7 +224,7 @@ impl<'a> PackageSources<'a> {
         };
         let mut files = dsc_files(id, &dsc, directory)?;
         files.push(RemoteFile::with_url(&name, url, &sha256(&dsc))?);
-        Ok(self.all_exist(&files)?.then_some(files))
+        Ok(Some(files))
     }
 
     /// Find the source of a Rugix release.
@@ -463,15 +465,15 @@ fn source_entries(content: &str) -> String {
         .collect()
 }
 
-/// Digests of the files in a source package.
+/// Names and digests of the files in a source package.
 ///
 /// Repositories may sign the same source package with different keys, which only affects
 /// its description.
-fn contents(files: &[RemoteFile]) -> BTreeSet<&str> {
+fn contents(files: &[RemoteFile]) -> BTreeMap<&str, &str> {
     files
         .iter()
         .filter(|file| !file.name.ends_with(".dsc"))
-        .map(|file| file.sha256.as_str())
+        .map(|file| (file.name.as_str(), file.sha256.as_str()))
         .collect()
 }
 
@@ -540,6 +542,37 @@ mod tests {
             sources("Version: 1\nBuilt-Using: linux (>= 2)").unwrap(),
             ["linux unspecified", "package 1"]
         );
+    }
+
+    /// Source packages match by names and digests and need all files of their
+    /// description.
+    #[test]
+    fn compare_source_packages() {
+        let directory: Url = "https://example.com/pool".parse().unwrap();
+        let file = |name, content| {
+            RemoteFile::new(&directory, name, &sha256(content)).expect("file is valid")
+        };
+        let files = [
+            file("a_1.dsc", b"signed"),
+            file("a_1.tar.xz", b"tar"),
+            file("a_1.diff.xz", b"diff"),
+        ];
+        let resigned = [&files[2..], &files[1..2], &[file("a_1.dsc", b"other")]].concat();
+        let modified = [&files[..2], &[file("a_1.diff.xz", b"other")]].concat();
+        let renamed = [&files[..2], &[file("b_1.diff.xz", b"diff")]].concat();
+        assert_eq!(contents(&files), contents(&resigned));
+        assert_ne!(contents(&files), contents(&modified));
+        assert_ne!(contents(&files), contents(&renamed));
+
+        let id = source_id("a", "1");
+        let dsc = format!(
+            "Source: a\nVersion: 1\nChecksums-Sha256:\n {} 3 a_1.tar.xz\n {} 4 a_1.diff.xz\n",
+            files[1].sha256, files[2].sha256
+        );
+        check_complete(&id, &files, dsc.as_bytes()).unwrap();
+        for incomplete in [&files[..2], &modified, &renamed] {
+            check_complete(&id, incomplete, dsc.as_bytes()).unwrap_err();
+        }
     }
 
     /// Both APT source formats switch to source packages and keep their options.

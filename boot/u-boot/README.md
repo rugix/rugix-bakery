@@ -10,6 +10,6 @@ binaries differ:
 
 - `u-boot-arm64.bin` was built with GCC 13.2.0-25, the native compiler of `arm64`
   hosts in the snapshot. The cross compiler for `amd64` hosts is GCC 13.2.0-12.
-- `u-boot-armhf-zerow.bin` was apparently built before `CONFIG_SHA1` and
-  `CONFIG_SHA256` were added to its configuration. A build without them is 16 bytes
-  smaller than the binary, and a build with them is 17 KB larger.
+- `u-boot-armhf-zerow.bin` was apparently built without `CONFIG_SHA1` and
+  `CONFIG_SHA256`. A build without them is 16 bytes smaller than the binary, and a
+  build with them is 17 KB larger. We have not found the exact configuration.

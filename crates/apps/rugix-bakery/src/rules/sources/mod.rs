@@ -4,10 +4,11 @@
 //! filesystem. It fails instead of producing an incomplete archive.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs;
-use std::path::Path;
+use std::fs::{self, File};
+use std::io;
+use std::path::{Path, PathBuf};
 
-use reportify::{bail, ResultExt};
+use reportify::{bail, whatever, ResultExt};
 use serde::Deserialize;
 use tracing::{info, warn};
 
@@ -89,14 +90,16 @@ pub fn execute() -> BakeryResult<()> {
 
     let mut found = Vec::new();
     let mut missing = Vec::new();
-    for id in required {
-        let files = match components.get(&id) {
-            Some(component) => component.source()?.map(|source| vec![source]),
-            None => package_sources.find(&id)?,
-        };
-        match files {
-            Some(files) => found.push((id, files)),
-            None => missing.push(describe_missing(&id, &installed)),
+    for id in &required {
+        let mut candidates = match components.get(id) {
+            Some(component) => Box::new(component.source()?.map(|source| vec![source]).into_iter()),
+            None => package_sources.search(id),
+        }
+        .peekable();
+        if candidates.peek().is_some() {
+            found.push((id, candidates));
+        } else {
+            missing.push(describe_source(id, &installed));
         }
     }
     if !missing.is_empty() {
@@ -108,14 +111,28 @@ pub fn execute() -> BakeryResult<()> {
     }
 
     let total = found.len();
-    for (index, (id, files)) in found.into_iter().enumerate() {
+    for (index, (id, mut candidates)) in found.into_iter().enumerate() {
         info!("[{}/{total}] {} {}", index + 1, id.name, id.version);
-        let mut files = add_files(&downloader, &tree, &id, &files)?;
-        if let Some(component) = components.get(&id) {
-            files.extend(component.copy_build_files(&tree, &source_directory(&id))?);
+        let downloaded = candidates.find_map(|files| {
+            download(&downloader, id, files)
+                .inspect_err(|error| warn!(?error, "unable to use a location of {}", id.name))
+                .ok()
+        });
+        let Some(downloaded) = downloaded else {
+            bail!(
+                "unable to download the source of {}",
+                describe_source(id, &installed)
+            );
+        };
+        let mut files = add_files(&tree, id, &downloaded)?;
+        if let Some(component) = components.get(id) {
+            files.extend(component.copy_build_files(&tree, &source_directory(id))?);
         }
         let files = files.into();
-        contents.insert(id, SourceContent::Included(IncludedSource { files }));
+        contents.insert(
+            id.clone(),
+            SourceContent::Included(IncludedSource { files }),
+        );
     }
 
     let manifest = SourceManifest {
@@ -137,20 +154,43 @@ pub fn execute() -> BakeryResult<()> {
     )
 }
 
-/// Download the files of a source into its directory in the source tree.
-fn add_files(
+/// Download the verified files of a source to the cache.
+fn download(
     downloader: &Downloader,
+    id: &SourceId,
+    files: Vec<RemoteFile>,
+) -> BakeryResult<Vec<(RemoteFile, PathBuf)>> {
+    let paths = files
+        .iter()
+        .map(|file| downloader.fetch(file))
+        .collect::<BakeryResult<Vec<_>>>()?;
+    if id.kind == SourceKind::Debian {
+        let index = files
+            .iter()
+            .position(|file| file.name.ends_with(".dsc"))
+            .ok_or_else(|| whatever!("source package has no description"))?;
+        let dsc = fs::read(&paths[index]).whatever("unable to read source package description")?;
+        packages::check_complete(id, &files, &dsc)?;
+    }
+    Ok(files.into_iter().zip(paths).collect())
+}
+
+/// Copy the files of a source into its directory in the source tree.
+fn add_files(
     tree: &Path,
     id: &SourceId,
-    files: &[RemoteFile],
+    files: &[(RemoteFile, PathBuf)],
 ) -> BakeryResult<Vec<SourceFile>> {
     let directory = source_directory(id);
     fs::create_dir_all(tree.join(&directory)).whatever("unable to create source directory")?;
     files
         .iter()
-        .map(|file| {
+        .map(|(file, cached)| {
             let path = format!("{directory}/{}", file.name);
-            let size = downloader.fetch(file, &tree.join(&path))?;
+            let mut source = File::open(cached).whatever("unable to open source file")?;
+            let mut target =
+                File::create_new(tree.join(&path)).whatever("unable to create source file")?;
+            let size = io::copy(&mut source, &mut target).whatever("unable to copy source file")?;
             Ok(SourceFile {
                 path: path.into(),
                 url: Some(public_url(&file.url).into()),
@@ -174,8 +214,8 @@ fn source_directory(id: &SourceId) -> String {
     format!("{kind}/{}/{}", id.name, id.version.replace(':', "%3a"))
 }
 
-/// Name a missing source and the packages that require it.
-fn describe_missing(id: &SourceId, installed: &[InstalledPackage]) -> String {
+/// Name a source and the packages that require it.
+fn describe_source(id: &SourceId, installed: &[InstalledPackage]) -> String {
     if id.kind == SourceKind::Bakery {
         return format!("{} (added by Rugix Bakery)", id.name);
     }

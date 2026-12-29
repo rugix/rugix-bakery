@@ -30,15 +30,17 @@ The source of Rugix packages comes from the Rugix releases on GitHub.
 
 Each index or source package description lists the SHA-256 digests of the source
 files, and the rule rejects files that do not match. If an index lists files that
-the repository has deleted, the rule accepts them from the other locations only
-with the same digests. Descriptions from the last
-two locations and from GitHub are not covered by a verified index. The rule
+the repository does not provide, the rule tries the other locations. It then only
+accepts files with the names and digests from the index, except for the source
+package description, which repositories may sign again. Descriptions from the
+last two locations and from GitHub are not covered by a verified index. The rule
 relies on HTTPS to authenticate them.
 
 The rule fails and lists all missing sources if it cannot find the source of a
-package. It also fails if two APT repositories provide different sources with
-the same name and version. It cannot detect a modified package that uses the
-version of the original package, so give modified packages their own versions.
+package. It also fails if no location provides all files that a source package
+description lists, or if two APT repositories provide different sources with the
+same name and version. It cannot detect a modified package that uses the version
+of the original package, so give modified packages their own versions.
 
 The rule passes credentials in the URL of an APT source to the repository, but
 does not write them to the archive. Downloads of source files do not support
@@ -83,9 +85,11 @@ the configuration and scripts that Rugix Bakery uses to build them.
 Rebuilding does not reproduce all of these binaries bit for bit:
 
 - The output of the GRUB build differs each time.
-- For U-Boot, `u-boot-arm64.bin` depends on the architecture of the build host, and
-  `u-boot-armhf-zerow.bin` was apparently built from an earlier configuration. The
-  `README.md` in its `build` directory describes both.
+- `u-boot-arm64.bin` depends on the architecture of the build host.
+- `u-boot-armhf-zerow.bin`, for the Raspberry Pi Zero W, was apparently built from
+  another configuration, which the archive does not contain.
+
+The `README.md` files in the `build` directories describe these differences.
 
 `raspberrypi-firmware` always needs an exemption. Raspberry Pi publishes its boot
 firmware without source, and Rugix Bakery does not track the kernel source of the
