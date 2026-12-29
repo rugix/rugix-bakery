@@ -11,6 +11,9 @@
   in a system. With a `[systems.<name>.sources]` table, `bake system` publishes them
   as `sources.tar`, including the sources of the GRUB and U-Boot binaries that Rugix
   Bakery adds. Baking fails if a source is missing and not exempt.
+- Add Bash, Fish and Zsh completions for `./run-bakery`. Update the launcher
+  in existing projects before generating scripts. Project suggestions work
+  offline after `./run-bakery pull`.
 - Remove the `rugix-util` debugging CLI from build containers and binary archives.
 - Update the bundled Rugix Ctrl and Rugix Bundler to Rugix 1.5.1.
   `core/sign-bundle-rugix` accepts ML-DSA signatures from replacement signers,

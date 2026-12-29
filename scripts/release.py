@@ -74,7 +74,7 @@ def preview(root: Path, tag: str) -> None:
     print(
         f"GitHub status: {'prerelease' if release.prerelease else 'latest stable release'}"
     )
-    print("Assets: AArch64 and x86-64 Linux binaries and SBOMs, run-bakery, SHA256SUMS")
+    print("Assets: AArch64 and x86-64 Linux binaries and SBOMs, run-bakery, shell completions, SHA256SUMS")
     print(f"Container: ghcr.io/{REPOSITORY}:{tag}")
     print(f"\n{release.notes}\n")
     try:
@@ -189,6 +189,8 @@ def release_assets(root: Path) -> list[Path]:
         root / "build/binaries/aarch64-unknown-linux-musl.tar",
         root / "build/binaries/x86_64-unknown-linux-musl.tar",
         root / "container/run-bakery",
+        *(root / f"build/completions/{name}.{shell}"
+          for name in ("run-bakery", "rugix-bakery") for shell in ("bash", "fish", "zsh")),
     ]
     for asset in assets:
         if not asset.is_file() or asset.stat().st_size == 0:

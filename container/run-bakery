@@ -38,10 +38,15 @@ fi
 RUGIX_BAKERY_IMAGE=${RUGIX_BAKERY_IMAGE:-"ghcr.io/rugix/rugix-bakery:${RUGIX_VERSION}"}
 
 if [ "${RUGIX_DEV}" = "false" ]; then
-    $DOCKER pull "${RUGIX_BAKERY_IMAGE}"
+    $DOCKER pull "${RUGIX_BAKERY_IMAGE}" >&2
 fi
 
 RUGIX_BAKERY_IMAGE=$($DOCKER inspect --format='{{.Id}}' "${RUGIX_BAKERY_IMAGE}")
+
+# Script generation needs neither project mounts nor build privileges.
+if [ "${1:-}" = "completions" ]; then
+    exec $DOCKER run --rm $DOCKER_FLAGS -e RUGIX_BAKERY_LAUNCHER=1 "${RUGIX_BAKERY_IMAGE}" "$@"
+fi
 
 if [ -t 0 ] && [ -t 1 ]; then
     DOCKER_FLAGS="${DOCKER_FLAGS} -it"

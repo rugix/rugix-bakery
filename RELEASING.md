@@ -70,7 +70,8 @@ image, and downloaded assets before announcing the release. Assets are:
 - `aarch64-unknown-linux-musl.tar` and `x86_64-unknown-linux-musl.tar`, each
   containing Bakery, the isolator, the bundled Rugix tools, and their SBOMs.
 - `run-bakery`, the launcher from the tagged sources.
-- `SHA256SUMS`, covering both archives and the launcher.
+- Bash, Fish and Zsh completion scripts for `run-bakery` and `rugix-bakery`.
+- `SHA256SUMS`, covering all of these assets.
 
 The versioned container is available at
 `ghcr.io/rugix/rugix-bakery:<tag>`. To select an exact version with the launcher,

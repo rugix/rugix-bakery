@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use reportify::ResultExt;
 
-use crate::cli::{args, load_project};
+use crate::cli::{args, completions, load_project};
 use crate::envs::{BindMount, EnvStore};
 use crate::project::envs::Envs;
 use crate::BakeryResult;
@@ -18,7 +18,11 @@ pub fn run(args: &args::Args, command: &args::EnvsCommand) -> BakeryResult<()> {
     let envs = Envs::load(repositories.clone())?;
     match command {
         args::EnvsCommand::List => rugix_cli::suspend(|| {
-            for name in envs.available().keys() {
+            let available = envs.available();
+            if args.config.is_none() {
+                completions::cache(project.dir(), "envs", available.keys());
+            }
+            for name in available.keys() {
                 println!("{name}");
             }
         }),

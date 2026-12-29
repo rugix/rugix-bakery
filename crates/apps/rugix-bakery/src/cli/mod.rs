@@ -9,6 +9,7 @@ use crate::project::{ProjectLoader, ProjectRef};
 use crate::BakeryResult;
 
 mod cmds;
+mod completions;
 
 pub mod args;
 
@@ -17,6 +18,7 @@ pub(crate) mod status;
 /// Run Rugix Bakery with the provided command line arguments.
 pub fn run(args: args::Args) -> BakeryResult<()> {
     match &args.cmd {
+        args::Command::Completions { shell } => completions::print(*shell),
         args::Command::Internal(args::InternalCommand::ExecRule { name }) => {
             crate::rules::execute(name)
         }
@@ -77,8 +79,17 @@ fn load_project(args: &args::Args) -> BakeryResult<ProjectRef> {
     }
     let project_identity = std::env::var("RUGIX_HOST_PROJECT_DIR")
         .unwrap_or_else(|_| current_dir.to_string_lossy().into_owned());
-    ProjectLoader::current_dir()?
+    let project = ProjectLoader::current_dir()?
         .with_config_file(args.config.as_deref())
         .with_local_id(project_identity.as_bytes())
-        .load()
+        .load()?;
+    if args.config.is_none() {
+        let systems = project
+            .config()
+            .systems
+            .iter()
+            .flat_map(|systems| systems.keys());
+        completions::cache(&current_dir, "systems", systems);
+    }
+    Ok(project)
 }

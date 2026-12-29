@@ -3,7 +3,7 @@
 use reportify::ResultExt;
 use serde::Serialize;
 
-use crate::cli::{args, load_project};
+use crate::cli::{args, completions, load_project};
 use crate::config::catalog::{DefinitionCatalog, DefinitionInfo, DefinitionKind};
 use crate::project::catalog::Catalog;
 use crate::BakeryResult;
@@ -19,6 +19,9 @@ pub fn run(
     let output = match command {
         args::DefinitionsCommand::List { repository, json } => {
             let available = catalog.available(kind, repository.as_deref())?;
+            if args.config.is_none() && repository.is_none() {
+                completions::cache(project.dir(), kind.directory(), &available);
+            }
             if *json {
                 let definitions = match kind {
                     DefinitionKind::Rule => DefinitionCatalog::Rule(
