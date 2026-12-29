@@ -4,13 +4,12 @@
 //! entry points as ordinary commands using the standard rule mount protocol.
 
 use std::fs;
-use std::io::Read;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
 
+use crate::utils::fs::{digest, file_digest};
 use reportify::{bail, ResultExt};
 use serde::de::DeserializeOwned;
-use sha2::{Digest, Sha256};
 
 use crate::BakeryResult;
 
@@ -164,25 +163,6 @@ fn output(command: &mut Command) -> BakeryResult<Output> {
 
 fn options(value: &str) -> BakeryResult<Vec<String>> {
     shlex::split(value).ok_or_else(|| reportify::whatever!("invalid quoting in formatter options"))
-}
-
-fn digest(reader: &mut impl Read) -> BakeryResult<[u8; 32]> {
-    let mut hash = Sha256::new();
-    let mut buffer = [0; 65536];
-    loop {
-        let count = reader
-            .read(&mut buffer)
-            .whatever("unable to hash rule input")?;
-        if count == 0 {
-            break;
-        }
-        hash.update(&buffer[..count]);
-    }
-    Ok(hash.finalize().into())
-}
-
-fn file_digest(path: &Path) -> BakeryResult<[u8; 32]> {
-    digest(&mut fs::File::open(path).whatever("unable to open rule input")?)
 }
 
 fn sparse_file(path: &str, size: u64) -> BakeryResult<()> {

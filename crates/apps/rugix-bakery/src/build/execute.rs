@@ -71,13 +71,14 @@ impl Executor {
     ) -> BakeryResult<Self> {
         let project_cache = Path::new("/run/rugix/bakery/cache").join(project.local_id().as_str());
         let env_cache = project_cache.join("envs");
-        let executor = Self::new(
+        let mut executor = Self::new(
             project.dir(),
             &project.dir().join(".rugix/rules"),
             &env_cache,
             EnvStorage::Auto,
             context,
         )?;
+        executor.cache.inputs = project.inputs.clone();
         Ok(Self {
             project_cache,
             ..executor
@@ -175,15 +176,21 @@ impl Executor {
     ) -> BakeryResult<BTreeMap<Str, PathBuf>> {
         let inputs = self.artifacts.resolve_all(&task.inputs, results)?;
         let secrets = self.artifacts.resolve_all(&task.secrets, results)?;
+        if let Some(session) = &self.cache.inputs {
+            for path in secrets.values() {
+                session.record_secret(&self.project, path)?;
+            }
+        }
         let identity = if let Some(env) = &task.env {
             if !self.images.contains_key(env) {
                 let store = EnvStore::new(&self.env_cache, self.storage)?;
-                let image = store.build(
-                    &EnvDefinition {
-                        context: env.clone(),
-                    },
-                    false,
-                )?;
+                let definition = EnvDefinition {
+                    context: env.clone(),
+                };
+                let image = match &self.cache.inputs {
+                    Some(session) => store.resolve_image(session, &definition)?,
+                    None => store.build(&definition, false)?,
+                };
                 self.images.insert(env.clone(), image);
             }
             Some(format!("env:{}", self.images[env].info().image_id))
@@ -191,6 +198,13 @@ impl Executor {
             bakery_identity.map(|id| format!("bakery:{id}"))
         };
         let mut key = Sha256::new();
+        if self.cache.inputs.is_some() {
+            push(
+                &mut key,
+                "rule",
+                &crate::inputs::scope(&self.project, &task.directory, "rule"),
+            );
+        }
         key.update(b"rugix-artifact-build-v5\0");
         push(
             &mut key,
@@ -231,6 +245,7 @@ impl Executor {
         }
         let key = hex::encode(key.finalize());
         let images = &self.images;
+        let session = self.cache.inputs.clone();
         self.cache.execute(
             &format!("rule {:?}", task.name),
             cached.then_some(key.as_str()),
@@ -289,6 +304,19 @@ impl Executor {
                     ),
                     ("SOURCE_DATE_EPOCH", source_date_epoch.as_deref()),
                 ];
+                let scope = crate::inputs::scope(&self.project, &task.directory, "rule");
+                if let Some(session) = &session {
+                    mounts.push(mount(&session.store.0, crate::inputs::MOUNT, false));
+                    if task.env.is_some() {
+                        mounts.push(mount(
+                            &std::env::current_exe().whatever("unable to locate input helper")?,
+                            "/usr/local/bin/rugix-lock",
+                            true,
+                        ));
+                    }
+                    environment.push(("RUGIX_INPUTS", Some(crate::inputs::MOUNT)));
+                    environment.push(("RUGIX_INPUT_SCOPE", Some(&scope)));
+                }
                 if task.run.uses_cache_dir.unwrap_or(false) {
                     fs::create_dir_all(&self.project_cache)
                         .whatever("unable to create the project cache directory")?;

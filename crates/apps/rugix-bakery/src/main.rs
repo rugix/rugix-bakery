@@ -8,6 +8,7 @@ pub mod build;
 pub mod cli;
 pub mod config;
 pub mod envs;
+pub mod inputs;
 pub mod oven;
 pub mod paths;
 pub mod project;
@@ -25,6 +26,21 @@ pub type BakeryResult<T> = Result<T, Report<BakeryError>>;
 
 /// Entrypoint of the executable.
 pub fn main() {
+    let program = std::path::PathBuf::from(std::env::args_os().next().unwrap_or_default());
+    if program.ends_with("http") || program.ends_with("https") {
+        if let Err(error) = inputs::apt::run(&program) {
+            eprintln!("{error:?}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    if program.ends_with("rugix-lock") {
+        if let Err(error) = inputs::helper::run() {
+            eprintln!("{error:?}");
+            std::process::exit(1);
+        }
+        return;
+    }
     let args = cli::args::Args::parse();
     if matches!(args.cmd, cli::args::Command::Completions { .. }) {
         if let Err(error) = cli::run(args) {

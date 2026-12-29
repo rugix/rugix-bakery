@@ -10,10 +10,11 @@ use crate::BakeryResult;
 
 /// Run the `bake` command.
 pub fn run(args: &args::Args, cmd: &args::BakeCommand) -> BakeryResult<()> {
-    let project = load_project(args)?;
+    let mut project = load_project(args)?;
     match cmd {
         args::BakeCommand::System {
             system,
+            archive_inputs: _,
             artifact,
             output,
             disable_compression,
@@ -22,6 +23,7 @@ pub fn run(args: &args::Args, cmd: &args::BakeCommand) -> BakeryResult<()> {
             params,
             mixins,
         } => {
+            project.invocation = Some(crate::inputs::archive::Invocation::new(args, cmd)?);
             let overrides = oven::load_parameter_overrides(&params.param_files)?;
             let bundle_overrides = oven::BundleOpts::overrides(*disable_compression);
             let output = output

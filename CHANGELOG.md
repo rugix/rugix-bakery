@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Lock the Bakery image, Git repositories, build environments, layer imports,
+  APT downloads, and values or files requested by rules and recipes.
+  Use `--lock` to start a lockfile and `--locked` to require existing entries.
+- Select a Debian snapshot on the first locked build with `snapshot = "auto"`.
+- Publish `manifest.json` with system builds. Use `--archive-inputs` and an
+  updated launcher to retain inputs for `./run-bakery reproduce build/device/inputs.tar`.
+  The names `manifest.json` and `inputs.tar` are reserved for these outputs.
+- Clamp imported layer timestamps to the selected source date.
+- Run recipe steps with the same numeric prefix in filename order.
 - Pin the updates and security updates of a suite when `core/debian-bootstrap` uses
   a `snapshot`. Previously, pinned systems silently missed both. Existing pinned
   layers pick up the updates available at their timestamp and rebuild with newer

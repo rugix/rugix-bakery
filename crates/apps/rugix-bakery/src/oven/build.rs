@@ -1,5 +1,6 @@
 //! Build and publish image assembly from a graph containing its layers.
 
+use reportify::ResultExt;
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -43,6 +44,17 @@ pub fn assemble(
     selection.select(&mut outputs)?;
     let plan = planner.finish(outputs);
     let mut executor = Executor::for_project(project, context)?;
-    let artifacts = executor.execute(&plan)?;
+    let mut artifacts = executor.execute(&plan)?;
+    let records = tempfile::tempdir().whatever("unable to stage build records")?;
+    if let Some(invocation) = &project.invocation {
+        invocation.publish(
+            project,
+            system,
+            config.architecture.as_str(),
+            context.source_date_epoch,
+            records.path(),
+            &mut artifacts,
+        )?;
+    }
     build::publish(&artifacts, output, project.dir())
 }

@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rugix_bakery.inputs.Lockfile",
+  "type": "object",
+  "description": "Project-wide resolutions indexed by scope, name and request.",
+  "properties": {
+    "version": {
+      "type": "integer",
+      "format": "uint32",
+      "maximum": 4294967295,
+      "minimum": 0
+    },
+    "entries": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/rugix_bakery.inputs.Resolution"
+      }
+    }
+  },
+  "required": [
+    "version",
+    "entries"
+  ],
+  "unevaluatedProperties": false,
+  "$defs": {
+    "rugix_bakery.inputs.InputKind": {
+      "enum": [
+        "generated",
+        "value",
+        "file",
+        "bakery",
+        "repository",
+        "environment",
+        "apt"
+      ]
+    },
+    "rugix_bakery.inputs.Resolution": {
+      "type": "object",
+      "description": "A generated identity, a resolved value, or a retained file.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/rugix_bakery.inputs.InputKind"
+        },
+        "request": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string"
+        },
+        "size": {
+          "type": [
+            "integer",
+            "string"
+          ],
+          "format": "uint64",
+          "minimum": 0,
+          "pattern": "^[0-9]+$"
+        }
+      },
+      "required": [
+        "kind",
+        "request"
+      ],
+      "unevaluatedProperties": false
+    }
+  }
+}

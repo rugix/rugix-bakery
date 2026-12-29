@@ -19,6 +19,7 @@ use tempfile::TempDir;
 use tracing::{info, warn};
 
 use crate::config::envs::{EnvBuildInfo, EnvStorage};
+use crate::config::inputs::InputKind;
 use crate::project::envs::EnvDefinition;
 use crate::utils::command::{execute, execute_with_terminal};
 use crate::BakeryResult;
@@ -81,6 +82,15 @@ impl EnvStore {
     /// Build an environment and return the exact image selected by Buildah.
     #[tracing::instrument(skip_all)]
     pub fn build(&self, definition: &EnvDefinition, no_cache: bool) -> BakeryResult<BuiltEnv> {
+        self.build_image(definition, no_cache, false)
+    }
+
+    fn build_image(
+        &self,
+        definition: &EnvDefinition,
+        no_cache: bool,
+        refresh_base: bool,
+    ) -> BakeryResult<BuiltEnv> {
         let build_dir = tempfile::tempdir_in(self.runtime.path())
             .whatever("unable to create env build directory")?;
         let image_file = build_dir.path().join("image.id");
@@ -90,7 +100,11 @@ impl EnvStore {
             "--isolation=chroot",
             "--userns=host",
             "--network=host",
-            "--pull=missing",
+            if refresh_base {
+                "--pull=always"
+            } else {
+                "--pull=missing"
+            },
             "--layers",
             "--force-rm",
         ]);
@@ -117,6 +131,58 @@ impl EnvStore {
         if image_id.is_empty() {
             bail!("Buildah returned an empty env image ID");
         }
+        Ok(BuiltEnv {
+            image_id,
+            store: self.clone(),
+        })
+    }
+
+    /// Export the resolved image once. Importing it avoids rerunning a Dockerfile
+    /// that can itself fetch mutable base images and build dependencies.
+    pub fn resolve_image(
+        &self,
+        session: &crate::inputs::Session,
+        definition: &EnvDefinition,
+    ) -> BakeryResult<BuiltEnv> {
+        let staging = tempfile::tempdir().whatever("unable to stage tooling context")?;
+        let tracked = tracked_context(&definition.context, staging.path())?;
+        let definition = tracked.as_ref().unwrap_or(definition);
+        let digest = crate::build::cache::context_hash(&definition.context)?;
+        let request = format!("{}/{}", std::env::consts::ARCH, digest);
+        let entry = session.store.resolve(
+            "environment",
+            InputKind::Environment,
+            &request,
+            |_, path| {
+                let built = self.build_image(definition, true, true)?;
+                let output = execute(
+                    self.command()
+                        .args(["push", "--format", "oci"])
+                        .arg(&built.image_id)
+                        .arg(format!("oci-archive:{}", path.display())),
+                )?;
+                require_success(output.status, "exporting tooling image")?;
+                Ok(None)
+            },
+        )?;
+        let path = session.store.file(&entry)?;
+        let mut command = self.command();
+        command
+            .args(["pull", "--quiet"])
+            .arg(format!("oci-archive:{}", path.display()))
+            .stdout(Stdio::piped());
+        let output = command
+            .output()
+            .whatever("unable to import tooling image")?;
+        require_success(output.status, "importing tooling image")?;
+        let image_id = String::from_utf8(output.stdout)
+            .whatever("invalid tooling image ID")?
+            .trim()
+            .to_owned();
+        if image_id.is_empty() {
+            bail!("no tooling image ID after import");
+        }
+        session.commit("tooling environment")?;
         Ok(BuiltEnv {
             image_id,
             store: self.clone(),
@@ -380,6 +446,27 @@ struct BuildahInfo {
 #[serde(rename_all = "PascalCase")]
 struct BuildahStoreInfo {
     graph_status: HashMap<String, String>,
+}
+
+/// Use the same tracked working files for Buildah, the lock key and replay.
+/// Repository snapshots and restored archives already contain just those files.
+fn tracked_context(source: &Path, staging: &Path) -> BakeryResult<Option<EnvDefinition>> {
+    if !source.starts_with("/project")
+        || source.starts_with("/project/.rugix")
+        || !crate::inputs::exists(Path::new("/project/.git"))?
+    {
+        return Ok(None);
+    }
+    let files = crate::inputs::archive::tracked_files(source)?;
+    let archive = staging.join("context.tar");
+    crate::inputs::archive::snapshot_files(source, &archive, &files)?;
+    let context = staging.join("context");
+    fs::create_dir(&context).whatever("unable to create tooling context")?;
+    crate::oven::archive::extract(&archive, &context)?;
+    if !context.join("Dockerfile").is_file() {
+        bail!("add the tooling Dockerfile and its context to Git before locking");
+    }
+    Ok(Some(EnvDefinition { context }))
 }
 
 /// Retain the subprocess status in the error without logging its command arguments.

@@ -14,7 +14,10 @@ use super::cache::artifact_hash;
 
 /// Recorded project paths and their content identities, including absent paths.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ProjectDependencies(BTreeMap<PathBuf, String>);
+pub struct ProjectDependencies {
+    paths: BTreeMap<PathBuf, String>,
+    pub resolutions: crate::inputs::Entries,
+}
 
 impl ProjectDependencies {
     /// Capture newline-delimited paths relative to the project directory.
@@ -57,7 +60,7 @@ impl ProjectDependencies {
 
     /// Recheck the previous execution's paths before reusing its outputs.
     pub fn is_current(&self, project: &Path) -> BakeryResult<bool> {
-        Ok(*self == Self::snapshot(project, self.0.keys().map(PathBuf::as_path))?)
+        Ok(self.paths == Self::snapshot(project, self.paths.keys().map(PathBuf::as_path))?.paths)
     }
 
     /// Add discovered dependencies to a rule's otherwise static cache identity.
@@ -88,7 +91,10 @@ impl ProjectDependencies {
                 dependencies.insert(path.clone(), fingerprint(&project, &project.join(&path))?);
             }
         }
-        Ok(Self(dependencies))
+        Ok(Self {
+            paths: dependencies,
+            resolutions: Default::default(),
+        })
     }
 }
 

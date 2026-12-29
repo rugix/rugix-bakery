@@ -60,7 +60,8 @@ impl RecipeLoader {
                 steps.push(RecipeStep::load(&entry.path())?);
             }
         }
-        steps.sort_by_key(|step| step.position);
+        // Directory enumeration order can change when restoring a project archive.
+        steps.sort_by(|a, b| (a.position, &a.filename).cmp(&(b.position, &b.filename)));
         let recipe = Recipe {
             repository: self.repository,
             modified,

@@ -1,0 +1,321 @@
+"""Input resolution, cache invalidation and reconstruction from a release."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import shutil
+import subprocess
+import tarfile
+from pathlib import Path
+
+import pytest
+from rugix_testkit import BakeryBuilder
+
+
+@pytest.fixture(autouse=True)
+def production_launcher(env_project: BakeryBuilder) -> None:
+    """Exercise the standalone launcher shipped with Bakery."""
+    shutil.copyfile(
+        Path(__file__).parents[1] / "container/run-bakery",
+        env_project.project_dir / "run-bakery",
+    )
+
+
+def prepare(project: Path) -> None:
+    """Consume values and files in both a recipe and a downstream rule."""
+    (project / "layers/unfinished.toml").unlink()
+    (project / "layers/base.toml").write_text('root = true\nrecipes = ["identity"]\n')
+    recipe = project / "recipes/identity"
+    (recipe / "steps").mkdir(parents=True)
+    (recipe / "recipe.toml").write_text('description = "Product identity"\n')
+    script = recipe / "steps/00-run.sh"
+    script.write_text(
+        """#!/bin/sh
+set -eu
+rugix-lock generate product -- cat /proc/sys/kernel/random/uuid > "$RUGIX_ROOT_DIR/id"
+"""
+    )
+    script.chmod(0o755)
+    rule = project / "rules/package"
+    rule.mkdir(parents=True)
+    (rule / "rule.toml").write_text(
+        """[inputs]
+root = { kind = "directory" }
+[execution]
+type = "run"
+command = ["sh", "/run/rugix/bakery/work/rule/build"]
+outputs.binary = { kind = "file", path = "binary" }
+"""
+    )
+    (rule / "build").write_text(
+        """set -eu
+version=$(rugix-lock resolve version --request stable -- cat "$RUGIX_PROJECT_DIR/latest")
+rugix-lock file payload --request "$version" --output payload -- cat "$RUGIX_PROJECT_DIR/payload"
+cat /run/rugix/bakery/work/inputs/root/id payload > /run/rugix/bakery/work/outputs/binary
+"""
+    )
+    with (project / "rugix-bakery.toml").open("a") as config:
+        config.write(
+            """[systems.device]
+architecture = "amd64"
+layer = "base"
+[systems.device.rules.app]
+uses = "package"
+inputs.root = { input = "rootfs" }
+[systems.device.outputs]
+binary = { rule = {node = "app", output = "binary"} }
+"""
+        )
+    (project / "latest").write_text("1")
+    (project / "payload").write_text("v1")
+
+
+def track_project(project: Path) -> None:
+    """Track only recipe and rule inputs, leaving simulated upstream files out."""
+    subprocess.run(["git", "init"], cwd=project, check=True)
+    subprocess.run(
+        [
+            "git",
+            "add",
+            "rugix-bakery.toml",
+            "layers",
+            "recipes",
+            "vendor",
+            "envs",
+            *(["rules"] if (project / "rules").exists() else []),
+        ],
+        cwd=project,
+        check=True,
+    )
+
+
+def test_input_updates(
+    env_project: BakeryBuilder, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """Updates invalidate consumers and preserve identities across failed builds."""
+    project = env_project.project_dir
+    prepare(project)
+    for command in ["test", "run"]:
+        with pytest.raises(subprocess.CalledProcessError):
+            env_project.run([command, "device", "--locked"])
+        output_log = capfd.readouterr()
+        assert "rugix-bakery.lock" in output_log.out + output_log.err
+    bake = ["bake", "system", "device"]
+    lock = project / "rugix-bakery.lock"
+    output = project / "build/device/binary"
+    (project / "latest").unlink()
+    with pytest.raises(subprocess.CalledProcessError):
+        env_project.run([*bake, "--lock"])
+    assert "id/product" in json.loads(lock.read_bytes())["entries"]
+    with pytest.raises(subprocess.CalledProcessError):
+        env_project.run([*bake, "--locked"])
+    (project / "latest").write_text("1")
+    env_project.run(bake)
+    identity = output.read_bytes().splitlines()[0]
+    (project / "latest").write_text("2")
+    (project / "payload").write_text("v2")
+    env_project.run([*bake, "--locked"])
+    assert output.read_bytes() == identity + b"\nv1"
+    entries = json.loads(lock.read_bytes())["entries"]
+    version = next(k for k in entries if "/version@" in k)
+    env_project.run(["lock", "update", version])
+    with pytest.raises(subprocess.CalledProcessError):
+        env_project.run([*bake, "--locked"])
+    env_project.run(bake)
+    assert output.read_bytes() == identity + b"\nv2"
+    shutil.rmtree(project / ".rugix")
+    (project / "payload").write_text("unexpected")
+    with pytest.raises(subprocess.CalledProcessError):
+        env_project.run([*bake, "--locked"])
+    env_project.run(["lock", "update"])
+    assert list(json.loads(lock.read_bytes())["entries"]) == ["id/product"]
+
+
+@pytest.mark.extended
+def test_reproduce_inputs(
+    env_project: BakeryBuilder, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Export a cached build and verify it without the original project or cache."""
+    project = env_project.project_dir
+    prepare(project)
+    keys = project / "keys"
+    keys.mkdir()
+    (keys / "private").write_bytes(b"signing-key")
+    rule = project / "rules/package/rule.toml"
+    rule.write_text('secrets = ["key"]\n' + rule.read_text())
+    script = rule.parent / "build"
+    script.write_text(
+        script.read_text() + "test -s /run/rugix/bakery/work/secrets/key/private\n"
+    )
+    config = project / "rugix-bakery.toml"
+    config.write_text(
+        config.read_text().replace(
+            'uses = "package"', 'uses = "package"\nsecrets.key = {path = "keys"}'
+        )
+    )
+    track_project(project)
+    bake = ["bake", "system", "device"]
+    env_project.run([*bake, "--lock"])
+    (project / "latest").unlink()
+    (project / "payload").unlink()
+    env_project.run([*bake, "--locked", "--archive-inputs"])
+    output = project / "build/device"
+    manifest = json.loads((output / "manifest.json").read_bytes())
+    digest = hashlib.sha256(b"v1").hexdigest()
+    with tarfile.open(output / "inputs.tar") as archive:
+        blob = archive.getmember(f"blobs/{digest}")
+        assert blob.size == 2
+        snapshot = archive.extractfile("project.tar")
+        assert snapshot is not None
+        assert b"signing-key" not in snapshot.read()
+    assert manifest["secrets"] == ["keys"]
+    assert (
+        manifest["outputs"]["binary"]
+        == hashlib.sha256((output / "binary").read_bytes()).hexdigest()
+    )
+    shutil.rmtree(project / ".rugix")
+    config.unlink()
+    secrets = project.parent / "secrets"
+    secrets.mkdir()
+    keys.rename(secrets / "keys")
+    monkeypatch.setenv("RUGIX_REPRODUCE_SECRETS", str(secrets))
+    env_project.run(["reproduce", "build/device/inputs.tar"])
+    with (output / "inputs.tar").open("r+b") as file:
+        file.seek(blob.offset_data)
+        file.write(b"v2")
+    with pytest.raises(subprocess.CalledProcessError):
+        env_project.run(["reproduce", "build/device/inputs.tar"])
+
+
+@pytest.mark.extended
+def test_offline_debian(env_project: BakeryBuilder) -> None:
+    """A fresh bootstrap needs even packages removed before layer publication."""
+    project = env_project.project_dir
+    (project / "layers/unfinished.toml").unlink()
+    (project / "layers/base.toml").write_text(
+        """root = true
+recipes = ["core/debian-bootstrap", "customize", "make-reproducible"]
+[parameters."core/debian-bootstrap"]
+suite = "bookworm"
+snapshot = "20240825T145253Z"
+"""
+    )
+    shutil.copytree(
+        Path(__file__).parent / "recipes/make-reproducible",
+        project / "recipes/make-reproducible",
+    )
+    recipe = project / "recipes/customize"
+    (recipe / "steps").mkdir(parents=True)
+    (recipe / "recipe.toml").write_text('description = "Transient packages"\n')
+    step = recipe / "steps/00-install.sh"
+    step.write_text(
+        """#!/bin/sh
+set -eu
+apt-get update
+apt-get install -y hello
+apt-get remove -y hello
+apt-get clean
+rugix-lock generate product -- cat /proc/sys/kernel/random/uuid > /etc/product-id
+echo bakery > /etc/hostname
+rm -f /etc/resolv.conf
+"""
+    )
+    step.chmod(0o755)
+    with (project / "rugix-bakery.toml").open("a") as config:
+        config.write(
+            """[systems.device]
+architecture = "amd64"
+layer = "base"
+[systems.device.rules.tar]
+uses = "core/archive-tree"
+inputs.tree = {input = "rootfs"}
+[systems.device.outputs]
+"rootfs.tar" = {rule = {node = "tar", output = "archive"}}
+"""
+        )
+    track_project(project)
+    env_project.run(["bake", "system", "device", "--archive-inputs"])
+    output = project / "build/device"
+    manifest = json.loads((output / "manifest.json").read_bytes())
+    assert any(
+        entry["kind"] == "apt" and "/hello_" in entry["request"] and "sha256" in entry
+        for entry in manifest["inputs"].values()
+    )
+    with tarfile.open(output / "rootfs.tar") as root:
+        assert "./usr/bin/hello" not in root.getnames()
+    env_project.run(["reproduce", "build/device/inputs.tar"])
+
+
+def test_lock_repository(env_project: BakeryBuilder) -> None:
+    """A pinned dependency can be restored after its branch and checkout disappear."""
+    project = env_project.project_dir
+    prepare(project)
+    vendor = project / "vendor"
+    (vendor / ".gitattributes").write_text("rugix-repository.toml export-ignore\n")
+    subprocess.run(["git", "init"], cwd=vendor, check=True)
+    subprocess.run(["git", "add", "."], cwd=vendor, check=True)
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.email=test@example.com",
+            "-c",
+            "user.name=Test",
+            "commit",
+            "-m",
+            "Vendor",
+        ],
+        cwd=vendor,
+        check=True,
+    )
+    config = project / "rugix-bakery.toml"
+    config.write_text(
+        config.read_text().replace('path = "vendor"', 'git = "file:///project/vendor"')
+    )
+    bake = ["bake", "system", "device"]
+    env_project.run([*bake, "--lock"])
+    shutil.rmtree(vendor)
+    shutil.rmtree(project / ".rugix/inputs/repositories")
+    env_project.run([*bake, "--locked"])
+
+
+@pytest.mark.extended
+def test_locked_env(env_project: BakeryBuilder) -> None:
+    """A Dockerfile with random build steps runs once and the OCI archive survives cache removal."""
+    project = env_project.project_dir
+    prepare(project)
+    rule = project / "rules/package/rule.toml"
+    rule.write_text(
+        rule.read_text().replace("[execution]", '[execution]\nenv = "tools"')
+    )
+    step = rule.parent / "build"
+    step.write_text(
+        step.read_text() + "cat /build-token >> /run/rugix/bakery/work/outputs/binary\n"
+    )
+    bake = ["bake", "system", "device"]
+    context = project / "envs/tools"
+    context.chmod(0o750)
+    (context / "ignored.txt").unlink()
+    (context / "included.txt").chmod(0o664)
+    track_project(project)
+    (context / "ignored.txt").write_text("only on the developer machine")
+    env_project.run([*bake, "--lock"])
+    output = project / "build/device/binary"
+    before = output.read_bytes()
+    shutil.rmtree(project / ".rugix/rules")
+    env_project.run([*bake, "--locked", "--archive-inputs"])
+    assert output.read_bytes() == before
+    shutil.rmtree(project / ".rugix")
+    archive = project / "build/device/inputs.tar"
+    (context / "ignored.txt").unlink()
+    (context / "included.txt").chmod(0o644)
+    context.chmod(0o755)
+    store = project / ".rugix/inputs"
+    store.mkdir(parents=True)
+    subprocess.run(
+        ["tar", "-xf", archive, "-C", store, "--wildcards", "blobs/*"], check=True
+    )
+    env_project.run([*bake, "--locked", "--output", "build/seeded"])
+    assert (project / "build/seeded/binary").read_bytes() == before
+    env_project.run(["reproduce", "build/device/inputs.tar"])

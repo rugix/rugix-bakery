@@ -176,3 +176,13 @@ def test_archive_contains_exact_sources(
     }.items():
         assert origin in (listed[path] or "")
     assert f"bakery/grub/{grub}/build/rules/grub-efi/build.sh" in contents
+
+    # Lock the public endpoints, including the snapshot file information query.
+    step.write_text(RECIPE_STEP.replace("user:secret@", ""))
+    env_project.run([*bake, "--lock"])
+    inputs = json.loads((archive.parent / "manifest.json").read_bytes())["inputs"]
+    assert any(
+        entry["request"].endswith("/hostname/3.24/srcfiles?fileinfo=1")
+        and "sha256" in entry
+        for entry in inputs.values()
+    )

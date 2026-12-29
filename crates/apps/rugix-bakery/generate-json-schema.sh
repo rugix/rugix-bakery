@@ -17,3 +17,5 @@ cp generated/rugix_bakery.catalog.DefinitionCatalog.schema.json ../../../schemas
 cp generated/rugix_bakery.catalog.DefinitionInfo.schema.json ../../../schemas/rugix-bakery-definition-info.schema.json
 cp generated/rugix_bakery.sources.SourceManifest.schema.json ../../../schemas/rugix-bakery-source-manifest.schema.json
 cp generated/rugix_bakery.templates.TemplateManifest.schema.json ../../../schemas/rugix-templates.schema.json
+cp generated/rugix_bakery.inputs.Lockfile.schema.json ../../../schemas/rugix-bakery-lockfile.schema.json
+cp generated/rugix_bakery.inputs.BuildManifest.schema.json ../../../schemas/rugix-bakery-build-manifest.schema.json

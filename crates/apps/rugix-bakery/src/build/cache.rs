@@ -14,6 +14,26 @@ use crate::BakeryResult;
 /// GNU tar records ownership, modes, symlinks, device nodes, ACLs, and xattrs.
 /// Access and change times are omitted because merely reading an input changes them.
 pub fn artifact_hash(path: &Path) -> BakeryResult<String> {
+    hash_archive(path, HashMode::Artifact)
+}
+
+/// Publication times do not belong to an exported directory's contents.
+pub fn publication_hash(path: &Path) -> BakeryResult<String> {
+    hash_archive(path, HashMode::Publication)
+}
+
+/// The checkout user and timestamps vary across builders.
+pub fn context_hash(path: &Path) -> BakeryResult<String> {
+    hash_archive(path, HashMode::Context)
+}
+
+enum HashMode {
+    Artifact,
+    Publication,
+    Context,
+}
+
+fn hash_archive(path: &Path, mode: HashMode) -> BakeryResult<String> {
     let mut command = tokio::process::Command::new("tar");
     command.args([
         "--create",
@@ -21,14 +41,18 @@ pub fn artifact_hash(path: &Path) -> BakeryResult<String> {
         "--format=pax",
         "--sort=name",
         "--numeric-owner",
-        "--acls",
-        "--selinux",
-        "--xattrs",
-        "--xattrs-include=*",
         "--sparse",
         "--sparse-version=0.0",
         "--pax-option=exthdr.name=%d/PaxHeaders/%f,delete=atime,delete=ctime",
     ]);
+    if matches!(mode, HashMode::Context) {
+        command.args(["--owner=0", "--group=0", "--mode=u=rwX,go=rX"]);
+    } else {
+        command.args(["--acls", "--selinux", "--xattrs", "--xattrs-include=*"]);
+    }
+    if !matches!(mode, HashMode::Artifact) {
+        command.arg("--mtime=@0");
+    }
     if path
         .symlink_metadata()
         .whatever("unable to inspect artifact for hashing")?

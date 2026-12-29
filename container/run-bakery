@@ -25,6 +25,42 @@ DOCKER_FLAGS=${DOCKER_FLAGS:-""}
 
 RUGIX_DEV=${RUGIX_DEV:-"false"}
 
+is_image_id() {
+    [[ "$1" =~ ^(sha256:)?[0-9a-f]{64}$ ]]
+}
+
+# Restore the original image without consulting a registry or mounting the
+# caller's project and cache. Like a project checkout, archives must be trusted.
+if [ "${1:-}" = reproduce ] && [ "${2:-}" != --help ] && [ "${2:-}" != -h ]; then
+    if [ "$#" != 2 ] || [ ! -f "$2" ]; then
+        echo "Usage: run-bakery reproduce <inputs.tar>" >&2
+        exit 1
+    fi
+    archive="$(cd -- "$(dirname -- "$2")" && pwd)/$(basename -- "$2")"
+    image=$(tar -xOf "$archive" image.id)
+    reference=$(tar -xOf "$archive" image.ref)
+    if ! is_image_id "$image"; then
+        echo "Invalid Bakery image ID in archive" >&2
+        exit 1
+    fi
+    if ! $DOCKER image inspect "$image" >/dev/null 2>&1; then
+        tar -xOf "$archive" image.tar | $DOCKER load >&2
+        if ! $DOCKER image inspect "$image" >/dev/null 2>&1; then
+            echo "Saved Bakery image ID unavailable after load. Use the original container runtime." >&2
+            exit 1
+        fi
+    fi
+    replay=(--network=none --pull=never --tmpfs /run/rugix/bakery/cache -v "$archive:/inputs.tar:ro")
+    if [ -n "${RUGIX_REPRODUCE_SECRETS:-}" ]; then
+        replay+=(-v "$RUGIX_REPRODUCE_SECRETS:/run/rugix/secrets:ro")
+    fi
+    if [ "$RUGIX_PRIVILEGED" = true ]; then
+        replay+=(--privileged)
+    fi
+    exec $DOCKER run --rm "${replay[@]}" -e RUGIX_REPLAY=1 -e "RUGIX_BAKERY_IMAGE=$reference" \
+        "$image" reproduce /inputs.tar
+fi
+
 RUGIX_CONTEXT_DIR=${RUGIX_CONTEXT_DIR:-""}
 
 RUGIX_CACHE_VOLUME=${RUGIX_CACHE_VOLUME:-"rugix-build-cache"}
@@ -37,11 +73,30 @@ fi
 
 RUGIX_BAKERY_IMAGE=${RUGIX_BAKERY_IMAGE:-"ghcr.io/rugix/rugix-bakery:${RUGIX_VERSION}"}
 
-if [ "${RUGIX_DEV}" = "false" ]; then
+reference=""
+if [ "${RUGIX_DEV}" = "false" ] && ! is_image_id "$RUGIX_BAKERY_IMAGE"; then
     $DOCKER pull "${RUGIX_BAKERY_IMAGE}" >&2
+    if [[ "$RUGIX_BAKERY_IMAGE" = *@sha256:* ]]; then
+        reference=$RUGIX_BAKERY_IMAGE
+    else
+        digests=$($DOCKER image inspect --format='{{range .RepoDigests}}{{println .}}{{end}}' "$RUGIX_BAKERY_IMAGE")
+        repository=$RUGIX_BAKERY_IMAGE
+        if [[ "${repository##*/}" = *:* ]]; then
+            repository=${repository%:*}
+        fi
+        while read -r digest; do
+            case "${digest%@*}" in
+                "$repository"|"docker.io/$repository"|"docker.io/library/$repository")
+                    reference=$digest
+                    break
+                    ;;
+            esac
+        done <<< "$digests"
+    fi
 fi
 
 RUGIX_BAKERY_IMAGE=$($DOCKER inspect --format='{{.Id}}' "${RUGIX_BAKERY_IMAGE}")
+reference=${reference:-${RUGIX_BAKERY_IMAGE#sha256:}}
 
 # Script generation needs neither project mounts nor build privileges.
 if [ "${1:-}" = "completions" ]; then
@@ -82,15 +137,40 @@ elif [ -e /dev/kvm ]; then
     fi
 fi
 
-exec $DOCKER run --rm \
+image_dir=""
+image_mount=()
+for arg in "$@"; do
+    if [ "$arg" = --archive-inputs ]; then
+        if [ -n "$RUGIX_CONTEXT_DIR" ]; then
+            echo "Input archives require the project root as the build context" >&2
+            exit 1
+        fi
+        image_dir=$(mktemp -d)
+        trap 'rm -rf -- "$image_dir"' EXIT
+        $DOCKER save "$RUGIX_BAKERY_IMAGE" > "$image_dir/image.tar"
+        image_mount=(-v "$image_dir/image.tar:/run/rugix/image.tar:ro")
+        break
+    fi
+done
+
+set -- $DOCKER run --rm ${image_mount[@]+"${image_mount[@]}"} \
     $PRIVILEGED_FLAG \
     $KVM_FLAG \
     $DOCKER_FLAGS \
     -v "$(pwd)":/project \
     -v "$(pwd)/${RUGIX_CONTEXT_DIR}":/run/rugix/bakery/context \
     -e "RUGIX_HOST_PROJECT_DIR=$(pwd)" \
-    -e "RUGIX_BAKERY_IMAGE=${RUGIX_BAKERY_IMAGE}" \
+    -e "RUGIX_BAKERY_LOCAL_ID=${RUGIX_BAKERY_IMAGE}" \
+    -e "RUGIX_BAKERY_IMAGE=$reference" \
     -e "RUGIX_DEV=${RUGIX_DEV}" \
     -e SOURCE_DATE_EPOCH \
     "${RUGIX_BAKERY_IMAGE}" \
     "$@"
+
+if [ -z "${image_dir:-}" ]; then
+    exec "$@"
+fi
+"$@" <&0 &
+client=$!
+trap 'kill -TERM "$client" 2>/dev/null || true' TERM INT HUP
+wait "$client"

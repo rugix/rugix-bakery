@@ -16,6 +16,7 @@ use super::dependencies::ProjectDependencies;
 
 /// Completed node outputs and uncached workspaces retained for this build session.
 pub struct Results {
+    pub inputs: Option<std::sync::Arc<crate::inputs::Session>>,
     root: PathBuf,
     project: PathBuf,
     temporary: Vec<TempDir>,
@@ -32,6 +33,7 @@ impl Results {
     pub fn new(root: &Path, project: &Path) -> BakeryResult<Self> {
         fs::create_dir_all(root).whatever("unable to create result cache")?;
         Ok(Self {
+            inputs: None,
             root: fs::canonicalize(root).whatever("unable to resolve result cache")?,
             project: fs::canonicalize(project).whatever("unable to resolve project directory")?,
             temporary: Vec::new(),
@@ -61,13 +63,23 @@ impl Results {
         outputs: &Map<Str, RuleOutput>,
         build: impl FnOnce(&Workspace) -> BakeryResult<()>,
     ) -> BakeryResult<BTreeMap<Str, PathBuf>> {
+        let key = key.map(|key| format!("inputs-v1-{}-{key}", self.inputs.is_some()));
+        let key = key.as_deref();
         let dependency_record =
             key.map(|key| self.root.join("dependencies").join(format!("{key}.json")));
         if let Some((key, record)) = key.zip(dependency_record.as_ref()) {
             if let Some(dependencies) = ProjectDependencies::load(record)? {
-                if dependencies.is_current(&self.project)? {
+                if dependencies.is_current(&self.project)?
+                    && match &self.inputs {
+                        Some(inputs) => inputs.can_reuse(&dependencies.resolutions)?,
+                        None => true,
+                    }
+                {
                     let destination = self.root.join(dependencies.cache_key(key)?);
                     if destination.is_dir() {
+                        if let Some(inputs) = &self.inputs {
+                            inputs.record(label, &dependencies.resolutions)?;
+                        }
                         info!("Reusing {label}.");
                         return validate_outputs(label, outputs, &destination);
                     }
@@ -91,8 +103,11 @@ impl Results {
         let result = (|| {
             build(&workspace)?;
             let artifacts = validate_outputs(label, outputs, &workspace.outputs)?;
-            let dependencies =
+            let mut dependencies =
                 ProjectDependencies::capture(&self.project, &workspace.registrations)?;
+            if let Some(inputs) = &self.inputs {
+                dependencies.resolutions = inputs.commit(label)?;
+            }
             Ok((artifacts, dependencies))
         })();
         let (artifacts, dependencies) = match result {

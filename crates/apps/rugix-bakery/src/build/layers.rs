@@ -401,7 +401,7 @@ impl LayerTask {
     ) -> BakeryResult<()> {
         let target = output_dir.join("archive.tar");
         if let Some(url) = &self.url {
-            crate::oven::extract(&self.options.project, url, &target)?;
+            crate::oven::extract(&self.options.project, url, &target, source_date_epoch)?;
         } else {
             let emulation = crate::utils::emulation::prepare(self.architecture);
             if let Err(error) = &emulation {

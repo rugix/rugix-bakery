@@ -56,6 +56,14 @@ a complete catalog for reference generation. See the
 [definition catalog guide](https://rugix.org/docs/bakery/next/reference/definition-catalogs/)
 for the metadata format and documentation workflow.
 
+## Lock Build Inputs
+
+Use `./run-bakery bake system device --lock` to record the inputs of a system
+named `device`. Commit `rugix-bakery.lock` and use `--locked` in CI. To rebuild
+when upstream files disappear, retain an input archive and test it offline.
+See [Lock Build Inputs and Reproduce a Release](https://rugix.org/docs/bakery/next/advanced/build-inputs/)
+for archive requirements and the rule and recipe helpers.
+
 ## Shell Completion
 
 In an existing project, update `run-bakery` to match your Rugix Bakery

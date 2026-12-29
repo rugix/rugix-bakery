@@ -12,7 +12,7 @@ use xscript::{run, Run};
 use crate::BakeryResult;
 
 mod artifacts;
-mod cache;
+pub mod cache;
 mod context;
 pub mod dependencies;
 mod execute;
@@ -98,6 +98,7 @@ pub fn publish(
     if output.exists() {
         fs::remove_dir_all(output).whatever("unable to replace previous build")?;
     }
+    crate::utils::fs::assign_project_owner(&project, staging.path())?;
     fs::rename(staging.path(), output).whatever("unable to publish build")?;
     Ok(())
 }

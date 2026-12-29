@@ -16,6 +16,12 @@ pub struct Args {
     /// Path to the `rugix-bakery.toml` configuration file.
     #[clap(long)]
     pub config: Option<PathBuf>,
+    /// Record new build inputs in rugix-bakery.lock.
+    #[arg(long, global = true, conflicts_with = "locked")]
+    pub lock: bool,
+    /// Require existing resolutions for every build input.
+    #[arg(long, global = true)]
+    pub locked: bool,
     /// The command to execute.
     #[clap(subcommand)]
     pub cmd: Command,
@@ -24,6 +30,11 @@ pub struct Args {
 /// Commands of the CLI.
 #[derive(Debug, Parser)]
 pub enum Command {
+    /// Manage project input resolutions.
+    #[command(subcommand)]
+    Lock(LockCommand),
+    /// Rebuild a trusted input archive and verify the outputs.
+    Reproduce { archive: PathBuf },
     /// Print a shell completion script to standard output.
     ///
     /// Bash, Fish and Zsh are supported. Other generators are best effort.
@@ -208,6 +219,12 @@ impl MixinArgs {
     }
 }
 
+#[derive(Debug, Parser)]
+pub enum LockCommand {
+    /// Refresh matching inputs on the next bake. Generated identities are preserved.
+    Update { selector: Option<String> },
+}
+
 /// The `bake` command.
 #[derive(Debug, Parser)]
 pub enum BakeCommand {
@@ -224,6 +241,9 @@ pub enum BakeCommand {
     /// Bake and publish a system's artifacts.
     System {
         system: String,
+        /// Retain the project, container and resolved inputs in inputs.tar.
+        #[arg(long)]
+        archive_inputs: bool,
         /// Published artifact to build (repeatable; default: all).
         #[clap(long)]
         artifact: Vec<String>,

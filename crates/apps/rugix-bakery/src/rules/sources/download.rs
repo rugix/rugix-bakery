@@ -10,6 +10,8 @@ use reqwest::blocking::{Client, Response};
 use reqwest::StatusCode;
 use url::Url;
 
+use crate::config::inputs::InputKind;
+use crate::inputs::{helper, Store};
 use crate::{BakeryError, BakeryResult};
 
 use super::control::join_url;
@@ -89,6 +91,7 @@ pub struct Downloader {
     /// Client for documents that only their transport authenticates.
     https_client: Client,
     cache: PathBuf,
+    inputs: Option<Store>,
 }
 
 impl Downloader {
@@ -113,11 +116,42 @@ impl Downloader {
             client: client(false)?,
             https_client: client(true)?,
             cache,
+            inputs: std::env::var_os("RUGIX_INPUTS").map(|path| Store(path.into())),
         })
     }
 
     /// Request a document over HTTPS. Returns `None` if it does not exist.
     pub fn get(&self, url: &Url) -> BakeryResult<Option<Vec<u8>>> {
+        let Some(store) = &self.inputs else {
+            return self.document(url);
+        };
+        // Debian's snapshot API requires this fixed query to return filenames.
+        let mut endpoint = url.clone();
+        if endpoint.host_str() == Some("snapshot.debian.org")
+            && endpoint.query() == Some("fileinfo=1")
+        {
+            endpoint.set_query(None);
+        }
+        helper::validate_lockable_url(endpoint.as_str())?;
+        let entry = store.resolve("source-index", InputKind::File, url.as_str(), |_, path| {
+            if let Some(bytes) = self.document(url)? {
+                fs::write(path, bytes).whatever("unable to retain source index")?;
+                Ok(None)
+            } else {
+                Ok(Some("404".into()))
+            }
+        })?;
+        match entry.value.as_deref() {
+            Some("404") => return Ok(None),
+            Some(_) => reportify::bail!("invalid locked source index for {url}"),
+            None => (),
+        }
+        Ok(Some(
+            fs::read(store.file(&entry)?).whatever("unable to read locked index")?,
+        ))
+    }
+
+    fn document(&self, url: &Url) -> BakeryResult<Option<Vec<u8>>> {
         retry(&self.https_client, url, |response| {
             Ok(response.bytes().map_err(network_error)?.to_vec())
         })
@@ -125,6 +159,21 @@ impl Downloader {
 
     /// Download a file unless it is cached and return its verified path in the cache.
     pub fn fetch(&self, file: &RemoteFile) -> BakeryResult<PathBuf> {
+        let Some(store) = &self.inputs else {
+            return self.download(file);
+        };
+        helper::validate_lockable_url(file.url.as_str())?;
+        let entry = store.resolve("source", InputKind::File, file.url.as_str(), |_, path| {
+            fs::copy(self.download(file)?, path).whatever("unable to retain source")?;
+            Ok(None)
+        })?;
+        if entry.sha256.as_deref() != Some(&file.sha256) {
+            bail!("source digest does not match the index");
+        }
+        store.file(&entry)
+    }
+
+    fn download(&self, file: &RemoteFile) -> BakeryResult<PathBuf> {
         let cached = self.cache.join(&file.sha256);
         if cached.exists() && file.matches(&cached)? {
             return Ok(cached);

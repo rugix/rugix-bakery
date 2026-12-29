@@ -380,6 +380,7 @@ def test_filtered_system_skips_bundle_and_replaces_publication(
     assert {path.name for path in output.iterdir()} == {
         "system.img",
         "build-context.json",
+        "manifest.json",
     }
     assert 'rule "bundle-rugix"' not in capfd.readouterr().err
     with pytest.raises(subprocess.CalledProcessError):

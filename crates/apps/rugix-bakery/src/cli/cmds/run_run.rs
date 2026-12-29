@@ -46,20 +46,19 @@ pub fn run(args: &args::Args, cmd: &args::RunCommand) -> BakeryResult<()> {
 
     let image_path = temp_img;
 
-    let image_config = project.config().resolve_system_config(&cmd.system)?;
+    let architecture = project
+        .config()
+        .resolve_system_config(&cmd.system)?
+        .architecture;
     let system = SystemConfig {
         system: cmd.system.clone().into(),
         disk_size: None,
         ssh: None,
     };
 
+    drop(project);
     block_on(async {
-        let _vm = qemu::start(
-            image_config.architecture,
-            &image_path.to_string_lossy(),
-            &system,
-        )
-        .await?;
+        let _vm = qemu::start(architecture, &image_path.to_string_lossy(), &system).await?;
 
         info!("VM started");
 

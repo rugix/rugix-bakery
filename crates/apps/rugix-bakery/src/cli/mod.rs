@@ -17,7 +17,14 @@ pub(crate) mod status;
 
 /// Run Rugix Bakery with the provided command line arguments.
 pub fn run(args: args::Args) -> BakeryResult<()> {
+    if (args.lock || args.locked) && !builds_project(&args) {
+        reportify::bail!("--lock and --locked require bake, run or test");
+    }
     match &args.cmd {
+        args::Command::Lock(args::LockCommand::Update { selector }) => {
+            crate::inputs::update(selector.as_deref())
+        }
+        args::Command::Reproduce { archive } => crate::inputs::archive::reproduce(archive),
         args::Command::Completions { shell } => completions::print(*shell),
         args::Command::Internal(args::InternalCommand::ExecRule { name }) => {
             crate::rules::execute(name)
@@ -49,11 +56,41 @@ fn current_dir() -> BakeryResult<PathBuf> {
     std::env::current_dir().whatever("unable to get current working directory")
 }
 
+fn builds_project(args: &args::Args) -> bool {
+    matches!(
+        args.cmd,
+        args::Command::Bake(_) | args::Command::Test(_) | args::Command::Run(_)
+    )
+}
+
 /// Load the project from the current working directory.
 fn load_project(args: &args::Args) -> BakeryResult<ProjectRef> {
     let current_dir =
         std::env::current_dir().whatever("unable to get current working directory")?;
 
+    let project_identity = std::env::var("RUGIX_HOST_PROJECT_DIR")
+        .unwrap_or_else(|_| current_dir.to_string_lossy().into_owned());
+    let mut project = ProjectLoader::current_dir()?
+        .with_config_file(args.config.as_deref())
+        .with_local_id(project_identity.as_bytes())
+        .load()?;
+    let archive = matches!(
+        args.cmd,
+        args::Command::Bake(args::BakeCommand::System {
+            archive_inputs: true,
+            ..
+        })
+    );
+    if builds_project(args)
+        && (args.lock
+            || args.locked
+            || archive
+            || crate::inputs::exists(&project.dir().join(crate::inputs::LOCK))?)
+    {
+        let session = crate::inputs::Session::open(project.dir(), args.locked, archive)?;
+        session.pin_runtime()?;
+        project.inputs = Some(std::sync::Arc::new(session));
+    }
     let dev_mode = std::env::var("RUGIX_DEV")
         .map(|dev| dev != "false")
         .unwrap_or(false);
@@ -65,8 +102,30 @@ fn load_project(args: &args::Args) -> BakeryResult<ProjectRef> {
                 let cache_image =
                     std::fs::read_to_string(image_tag).whatever("unable to read image tag")?;
                 if cache_image.trim() != bakery_image.trim() {
-                    info!("cache is based on older Docker image, deleting `.rugix` directory");
-                    std::fs::remove_dir_all(current_dir.join(".rugix")).ok();
+                    let _guard = if project.inputs.is_none() {
+                        Some(crate::inputs::exclusive(&current_dir)?)
+                    } else {
+                        None
+                    };
+                    info!("clearing build caches from an older Bakery image");
+                    for entry in std::fs::read_dir(current_dir.join(".rugix"))
+                        .whatever("unable to list caches")?
+                    {
+                        let entry = entry.whatever("unable to inspect cache")?;
+                        if entry.file_name() == "inputs" || entry.file_name() == "inputs.lock" {
+                            continue;
+                        }
+                        if entry
+                            .file_type()
+                            .whatever("unable to inspect cache type")?
+                            .is_dir()
+                        {
+                            std::fs::remove_dir_all(entry.path())
+                        } else {
+                            std::fs::remove_file(entry.path())
+                        }
+                        .whatever("unable to clear outdated build cache")?;
+                    }
                 }
             }
         }
@@ -77,12 +136,6 @@ fn load_project(args: &args::Args) -> BakeryResult<ProjectRef> {
         let image_tag = current_dir.join(".rugix/docker-image");
         std::fs::write(image_tag, bakery_image).whatever("unable to write Docker image tag")?;
     }
-    let project_identity = std::env::var("RUGIX_HOST_PROJECT_DIR")
-        .unwrap_or_else(|_| current_dir.to_string_lossy().into_owned());
-    let project = ProjectLoader::current_dir()?
-        .with_config_file(args.config.as_deref())
-        .with_local_id(project_identity.as_bytes())
-        .load()?;
     if args.config.is_none() {
         let systems = project
             .config()

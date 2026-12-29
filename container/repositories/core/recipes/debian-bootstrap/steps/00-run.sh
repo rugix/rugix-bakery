@@ -30,8 +30,12 @@ MIRRORS=()
 has_suite() {
     local url="$1/dists/$2/Release"
     local status
+    local probe=()
+    if [ -n "${RUGIX_INPUTS:-}" ]; then
+        probe=(rugix-lock resolve suite --request "$url" --)
+    fi
     status=$(
-        curl -sSL --retry 5 --connect-timeout 30 --max-time 120 \
+        "${probe[@]}" curl -sSL --retry 5 --connect-timeout 30 --max-time 120 \
             -o /dev/null -w "%{http_code}" "${url}"
     ) || status="error"
     case "${status}" in
@@ -43,6 +47,17 @@ has_suite() {
             ;;
     esac
 }
+
+if [ "${RECIPE_PARAM_SNAPSHOT}" = "auto" ]; then
+    RECIPE_PARAM_SNAPSHOT=$(rugix-lock resolve snapshot --request "${RECIPE_PARAM_SUITE}" -- date -u +%Y%m%dT%H%M%SZ)
+fi
+
+if [ -n "${RUGIX_INPUTS:-}" ]; then
+    if [ "$(cat "$RUGIX_INPUTS/locked")" = true ]; then
+        OPTS+=('--aptopt=Acquire::Check-Valid-Until "false"')
+    fi
+    OPTS+=("--aptopt=Dir::Bin::Methods \"${RUGIX_INPUTS}/tools\"" '--customize-hook=rm -f "$1/etc/apt/apt.conf.d/99mmdebstrap"')
+fi
 
 if [ -n "${RECIPE_PARAM_SNAPSHOT}" ]; then
     ARCHIVE="https://snapshot.debian.org/archive/debian/${RECIPE_PARAM_SNAPSHOT}"

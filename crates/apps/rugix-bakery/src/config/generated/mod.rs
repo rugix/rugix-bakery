@@ -4546,6 +4546,1073 @@ pub mod images {
     #[doc = "Partition type.\n"]
     pub type PartitionType = ::sidex::serde::Serde<::rugix_disk::PartitionType>;
 }
+pub mod inputs {
+    #![doc = "Inputs shared by builds and the record of a single system build.\n"]
+    #![allow(
+        clippy::all,
+        clippy::pedantic,
+        clippy::nursery,
+        clippy::cargo,
+        dead_code
+    )]
+    #[doc = "Project-wide resolutions indexed by scope, name and request.\n"]
+    #[derive(Clone, Debug)]
+    pub struct Lockfile {
+        #[doc = ""]
+        pub version: u32,
+        #[doc = ""]
+        pub entries: ::sidex::types::Map<::sidex::types::Str, Resolution>,
+    }
+    #[automatically_derived]
+    impl ::sidex::Shaped for Lockfile {
+        const SHAPE: &'static ::sidex::Shape =
+            &::sidex::Shape::new(
+                "::rugix_bakery::inputs::Lockfile",
+                ::sidex::shape::ShapeKind::Record(::sidex::shape::RecordShape::new(&[
+                    ::sidex::shape::FieldShape::new("version", ::sidex::shape::shape_of::<u32>),
+                    ::sidex::shape::FieldShape::new(
+                        "entries",
+                        ::sidex::shape::shape_of::<
+                            ::sidex::types::Map<::sidex::types::Str, Resolution>,
+                        >,
+                    ),
+                ])),
+            )
+            .with_docs("Project-wide resolutions indexed by scope, name and request.\n");
+    }
+    #[automatically_derived]
+    impl ::sidex::Encode for Lockfile {
+        fn encode(&self) -> ::sidex::View<'_> {
+            ::sidex::View::Record(self)
+        }
+    }
+    #[automatically_derived]
+    #[allow(deprecated)]
+    impl ::sidex::encode::RecordView for Lockfile {
+        fn shape(&self) -> &'static ::sidex::Shape {
+            <Self as ::sidex::Shaped>::SHAPE
+        }
+        fn field(&self, index: usize) -> ::std::option::Option<::sidex::View<'_>> {
+            match index {
+                0usize => ::std::option::Option::Some(::sidex::Encode::encode(&self.version)),
+                1usize => ::std::option::Option::Some(::sidex::Encode::encode(&self.entries)),
+                _ => ::std::option::Option::None,
+            }
+        }
+    }
+    #[automatically_derived]
+    #[allow(deprecated)]
+    impl ::sidex::Decode for Lockfile {
+        fn decode(
+            decoder: &mut dyn ::sidex::Decoder,
+        ) -> ::std::result::Result<Self, ::sidex::DecodeError> {
+            let mut __field_0 = ::std::option::Option::<u32>::None;
+            let mut __field_1 =
+                ::std::option::Option::<::sidex::types::Map<::sidex::types::Str, Resolution>>::None;
+            decoder.record(<Self as ::sidex::Shaped>::SHAPE, &mut |index, decoder| {
+                match index {
+                    0usize => {
+                        __field_0 =
+                            ::std::option::Option::Some(<u32 as ::sidex::Decode>::decode(decoder)?)
+                    }
+                    1usize => {
+                        __field_1 = ::std::option::Option::Some(<::sidex::types::Map<
+                            ::sidex::types::Str,
+                            Resolution,
+                        > as ::sidex::Decode>::decode(
+                            decoder
+                        )?)
+                    }
+                    _ => {}
+                }
+                ::std::result::Result::Ok(())
+            })?;
+            ::std::result::Result::Ok(Self {
+                version: __field_0
+                    .ok_or_else(|| ::sidex::DecodeError::new("missing field `version`"))?,
+                entries: __field_1
+                    .ok_or_else(|| ::sidex::DecodeError::new("missing field `entries`"))?,
+            })
+        }
+    }
+    impl Lockfile {
+        #[doc = "Creates a new [`Lockfile`]."]
+        pub fn new(
+            version: u32,
+            entries: ::sidex::types::Map<::sidex::types::Str, Resolution>,
+        ) -> Self {
+            Self {
+                version: version,
+                entries: entries,
+            }
+        }
+        #[doc = "Sets the value of `version`."]
+        pub fn set_version(&mut self, version: u32) -> &mut Self {
+            self.version = version;
+            self
+        }
+        #[doc = "Sets the value of `version`."]
+        pub fn with_version(mut self, version: u32) -> Self {
+            self.version = version;
+            self
+        }
+        #[doc = "Sets the value of `entries`."]
+        pub fn set_entries(
+            &mut self,
+            entries: ::sidex::types::Map<::sidex::types::Str, Resolution>,
+        ) -> &mut Self {
+            self.entries = entries;
+            self
+        }
+        #[doc = "Sets the value of `entries`."]
+        pub fn with_entries(
+            mut self,
+            entries: ::sidex::types::Map<::sidex::types::Str, Resolution>,
+        ) -> Self {
+            self.entries = entries;
+            self
+        }
+    }
+    #[automatically_derived]
+    impl ::serde::Serialize for Lockfile {
+        fn serialize<__S: ::serde::Serializer>(
+            &self,
+            serializer: __S,
+        ) -> ::std::result::Result<__S::Ok, __S::Error> {
+            ::sidex::serde::serialize(self, serializer)
+        }
+    }
+    #[automatically_derived]
+    impl<'de> ::serde::Deserialize<'de> for Lockfile {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            deserializer: __D,
+        ) -> ::std::result::Result<Self, __D::Error> {
+            ::sidex::serde::deserialize(deserializer)
+        }
+    }
+    #[doc = "A generated identity, a resolved value, or a retained file.\n"]
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    pub struct Resolution {
+        #[doc = "How Bakery acquired the input.\n"]
+        pub kind: InputKind,
+        #[doc = "Original constraint, URL, or context identity that selects this entry.\n"]
+        pub request: ::sidex::types::Str,
+        #[doc = "Resolved text, commit, image reference, or APT redirect or absence marker.\n"]
+        pub value: ::std::option::Option<::sidex::types::Str>,
+        #[doc = "Lowercase hexadecimal SHA-256 of retained bytes, if any.\n"]
+        pub sha256: ::std::option::Option<::sidex::types::Str>,
+        #[doc = "Size of the retained file in bytes.\n"]
+        pub size: ::std::option::Option<u64>,
+    }
+    #[automatically_derived]
+    impl ::sidex::Shaped for Resolution {
+        const SHAPE: &'static ::sidex::Shape = &::sidex::Shape::new(
+            "::rugix_bakery::inputs::Resolution",
+            ::sidex::shape::ShapeKind::Record(::sidex::shape::RecordShape::new(&[
+                ::sidex::shape::FieldShape::new("kind", ::sidex::shape::shape_of::<InputKind>)
+                    .with_docs("How Bakery acquired the input.\n"),
+                ::sidex::shape::FieldShape::new(
+                    "request",
+                    ::sidex::shape::shape_of::<::sidex::types::Str>,
+                )
+                .with_docs(
+                    "Original constraint, URL, or context identity that selects this entry.\n",
+                ),
+                ::sidex::shape::FieldShape::new(
+                    "value",
+                    ::sidex::shape::shape_of::<::sidex::types::Str>,
+                )
+                .with_docs(
+                    "Resolved text, commit, image reference, or APT redirect or absence marker.\n",
+                )
+                .optional(),
+                ::sidex::shape::FieldShape::new(
+                    "sha256",
+                    ::sidex::shape::shape_of::<::sidex::types::Str>,
+                )
+                .with_docs("Lowercase hexadecimal SHA-256 of retained bytes, if any.\n")
+                .optional(),
+                ::sidex::shape::FieldShape::new("size", ::sidex::shape::shape_of::<u64>)
+                    .with_docs("Size of the retained file in bytes.\n")
+                    .optional(),
+            ])),
+        )
+        .with_docs("A generated identity, a resolved value, or a retained file.\n")
+        .with_attrs(&[::sidex::shape::Attr::List {
+            path: "rust",
+            args: &[::sidex::shape::Attr::List {
+                path: "derive",
+                args: &[
+                    ::sidex::shape::Attr::Path("PartialEq"),
+                    ::sidex::shape::Attr::Path("Eq"),
+                ],
+            }],
+        }]);
+    }
+    #[automatically_derived]
+    impl ::sidex::Encode for Resolution {
+        fn encode(&self) -> ::sidex::View<'_> {
+            ::sidex::View::Record(self)
+        }
+    }
+    #[automatically_derived]
+    #[allow(deprecated)]
+    impl ::sidex::encode::RecordView for Resolution {
+        fn shape(&self) -> &'static ::sidex::Shape {
+            <Self as ::sidex::Shaped>::SHAPE
+        }
+        fn field(&self, index: usize) -> ::std::option::Option<::sidex::View<'_>> {
+            match index {
+                0usize => ::std::option::Option::Some(::sidex::Encode::encode(&self.kind)),
+                1usize => ::std::option::Option::Some(::sidex::Encode::encode(&self.request)),
+                2usize => self
+                    .value
+                    .as_ref()
+                    .map(|value| ::sidex::Encode::encode(value)),
+                3usize => self
+                    .sha256
+                    .as_ref()
+                    .map(|value| ::sidex::Encode::encode(value)),
+                4usize => self
+                    .size
+                    .as_ref()
+                    .map(|value| ::sidex::Encode::encode(value)),
+                _ => ::std::option::Option::None,
+            }
+        }
+    }
+    #[automatically_derived]
+    #[allow(deprecated)]
+    impl ::sidex::Decode for Resolution {
+        fn decode(
+            decoder: &mut dyn ::sidex::Decoder,
+        ) -> ::std::result::Result<Self, ::sidex::DecodeError> {
+            let mut __field_0 = ::std::option::Option::<InputKind>::None;
+            let mut __field_1 = ::std::option::Option::<::sidex::types::Str>::None;
+            let mut __field_2 = ::std::option::Option::<::sidex::types::Str>::None;
+            let mut __field_3 = ::std::option::Option::<::sidex::types::Str>::None;
+            let mut __field_4 = ::std::option::Option::<u64>::None;
+            decoder.record(<Self as ::sidex::Shaped>::SHAPE, &mut |index, decoder| {
+                match index {
+                    0usize => {
+                        __field_0 = ::std::option::Option::Some(
+                            <InputKind as ::sidex::Decode>::decode(decoder)?,
+                        )
+                    }
+                    1usize => {
+                        __field_1 = ::std::option::Option::Some(
+                            <::sidex::types::Str as ::sidex::Decode>::decode(decoder)?,
+                        )
+                    }
+                    2usize => {
+                        __field_2 = ::std::option::Option::Some(
+                            <::sidex::types::Str as ::sidex::Decode>::decode(decoder)?,
+                        )
+                    }
+                    3usize => {
+                        __field_3 = ::std::option::Option::Some(
+                            <::sidex::types::Str as ::sidex::Decode>::decode(decoder)?,
+                        )
+                    }
+                    4usize => {
+                        __field_4 =
+                            ::std::option::Option::Some(<u64 as ::sidex::Decode>::decode(decoder)?)
+                    }
+                    _ => {}
+                }
+                ::std::result::Result::Ok(())
+            })?;
+            ::std::result::Result::Ok(Self {
+                kind: __field_0.ok_or_else(|| ::sidex::DecodeError::new("missing field `kind`"))?,
+                request: __field_1
+                    .ok_or_else(|| ::sidex::DecodeError::new("missing field `request`"))?,
+                value: __field_2,
+                sha256: __field_3,
+                size: __field_4,
+            })
+        }
+    }
+    impl Resolution {
+        #[doc = "Creates a new [`Resolution`]."]
+        pub fn new(
+            kind: InputKind,
+            request: impl ::std::convert::Into<::sidex::types::Str>,
+        ) -> Self {
+            Self {
+                kind: kind,
+                request: request.into(),
+                value: ::std::default::Default::default(),
+                sha256: ::std::default::Default::default(),
+                size: ::std::default::Default::default(),
+            }
+        }
+        #[doc = "Sets the value of `kind`."]
+        pub fn set_kind(&mut self, kind: InputKind) -> &mut Self {
+            self.kind = kind;
+            self
+        }
+        #[doc = "Sets the value of `kind`."]
+        pub fn with_kind(mut self, kind: InputKind) -> Self {
+            self.kind = kind;
+            self
+        }
+        #[doc = "Sets the value of `request`."]
+        pub fn set_request(
+            &mut self,
+            request: impl ::std::convert::Into<::sidex::types::Str>,
+        ) -> &mut Self {
+            self.request = request.into();
+            self
+        }
+        #[doc = "Sets the value of `request`."]
+        pub fn with_request(
+            mut self,
+            request: impl ::std::convert::Into<::sidex::types::Str>,
+        ) -> Self {
+            self.request = request.into();
+            self
+        }
+        #[doc = "Sets the value of `value`."]
+        pub fn set_value(
+            &mut self,
+            value: ::std::option::Option<::sidex::types::Str>,
+        ) -> &mut Self {
+            self.value = value;
+            self
+        }
+        #[doc = "Sets the value of `value`."]
+        pub fn with_value(mut self, value: ::std::option::Option<::sidex::types::Str>) -> Self {
+            self.value = value;
+            self
+        }
+        #[doc = "Sets the value of `sha256`."]
+        pub fn set_sha256(
+            &mut self,
+            sha256: ::std::option::Option<::sidex::types::Str>,
+        ) -> &mut Self {
+            self.sha256 = sha256;
+            self
+        }
+        #[doc = "Sets the value of `sha256`."]
+        pub fn with_sha256(mut self, sha256: ::std::option::Option<::sidex::types::Str>) -> Self {
+            self.sha256 = sha256;
+            self
+        }
+        #[doc = "Sets the value of `size`."]
+        pub fn set_size(&mut self, size: ::std::option::Option<u64>) -> &mut Self {
+            self.size = size;
+            self
+        }
+        #[doc = "Sets the value of `size`."]
+        pub fn with_size(mut self, size: ::std::option::Option<u64>) -> Self {
+            self.size = size;
+            self
+        }
+    }
+    #[automatically_derived]
+    impl ::serde::Serialize for Resolution {
+        fn serialize<__S: ::serde::Serializer>(
+            &self,
+            serializer: __S,
+        ) -> ::std::result::Result<__S::Ok, __S::Error> {
+            ::sidex::serde::serialize(self, serializer)
+        }
+    }
+    #[automatically_derived]
+    impl<'de> ::serde::Deserialize<'de> for Resolution {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            deserializer: __D,
+        ) -> ::std::result::Result<Self, __D::Error> {
+            ::sidex::serde::deserialize(deserializer)
+        }
+    }
+    #[doc = ""]
+    #[derive(Clone, Debug, Copy, PartialEq, Eq)]
+    pub enum InputKind {
+        #[doc = "Persistent project identity preserved by updates.\n"]
+        Generated,
+        #[doc = "Text returned by a resolver.\n"]
+        Value,
+        #[doc = "Downloaded or generated file.\n"]
+        File,
+        #[doc = "Bakery image selected by the launcher for this host architecture.\n"]
+        Bakery,
+        #[doc = "Git commit and its source snapshot.\n"]
+        Repository,
+        #[doc = "Tooling image stored as an OCI archive.\n"]
+        Environment,
+        #[doc = "APT acquisition, redirect or missing resource.\n"]
+        Apt,
+    }
+    #[automatically_derived]
+    impl ::sidex::Shaped for InputKind {
+        const SHAPE: &'static ::sidex::Shape = &::sidex::Shape::new(
+            "::rugix_bakery::inputs::InputKind",
+            ::sidex::shape::ShapeKind::Variant(
+                ::sidex::shape::VariantShape::new(&[
+                    ::sidex::shape::CaseShape::new("Generated", ::std::option::Option::None)
+                        .with_docs("Persistent project identity preserved by updates.\n")
+                        .json_name("generated"),
+                    ::sidex::shape::CaseShape::new("Value", ::std::option::Option::None)
+                        .with_docs("Text returned by a resolver.\n")
+                        .json_name("value"),
+                    ::sidex::shape::CaseShape::new("File", ::std::option::Option::None)
+                        .with_docs("Downloaded or generated file.\n")
+                        .json_name("file"),
+                    ::sidex::shape::CaseShape::new("Bakery", ::std::option::Option::None)
+                        .with_docs(
+                            "Bakery image selected by the launcher for this host architecture.\n",
+                        )
+                        .json_name("bakery"),
+                    ::sidex::shape::CaseShape::new("Repository", ::std::option::Option::None)
+                        .with_docs("Git commit and its source snapshot.\n")
+                        .json_name("repository"),
+                    ::sidex::shape::CaseShape::new("Environment", ::std::option::Option::None)
+                        .with_docs("Tooling image stored as an OCI archive.\n")
+                        .json_name("environment"),
+                    ::sidex::shape::CaseShape::new("Apt", ::std::option::Option::None)
+                        .with_docs("APT acquisition, redirect or missing resource.\n")
+                        .json_name("apt"),
+                ])
+                .json_tagging(::sidex::formats::json::Tagging::External),
+            ),
+        )
+        .with_attrs(&[
+            ::sidex::shape::Attr::List {
+                path: "json",
+                args: &[
+                    ::sidex::shape::Attr::Assign {
+                        path: "tagged",
+                        value: ::sidex::shape::AttrValue::Path("externally"),
+                    },
+                    ::sidex::shape::Attr::Assign {
+                        path: "rename_all",
+                        value: ::sidex::shape::AttrValue::String("kebab-case"),
+                    },
+                ],
+            },
+            ::sidex::shape::Attr::List {
+                path: "rust",
+                args: &[::sidex::shape::Attr::List {
+                    path: "derive",
+                    args: &[
+                        ::sidex::shape::Attr::Path("Copy"),
+                        ::sidex::shape::Attr::Path("PartialEq"),
+                        ::sidex::shape::Attr::Path("Eq"),
+                    ],
+                }],
+            },
+        ]);
+    }
+    #[automatically_derived]
+    impl ::sidex::Encode for InputKind {
+        fn encode(&self) -> ::sidex::View<'_> {
+            ::sidex::View::Variant(self)
+        }
+    }
+    #[automatically_derived]
+    #[allow(deprecated)]
+    impl ::sidex::encode::VariantView for InputKind {
+        fn shape(&self) -> &'static ::sidex::Shape {
+            <Self as ::sidex::Shaped>::SHAPE
+        }
+        fn case(&self) -> usize {
+            match *self {
+                Self::Generated => 0usize,
+                Self::Value => 1usize,
+                Self::File => 2usize,
+                Self::Bakery => 3usize,
+                Self::Repository => 4usize,
+                Self::Environment => 5usize,
+                Self::Apt => 6usize,
+            }
+        }
+        fn payload(&self) -> ::std::option::Option<::sidex::View<'_>> {
+            match self {
+                Self::Generated => ::std::option::Option::None,
+                Self::Value => ::std::option::Option::None,
+                Self::File => ::std::option::Option::None,
+                Self::Bakery => ::std::option::Option::None,
+                Self::Repository => ::std::option::Option::None,
+                Self::Environment => ::std::option::Option::None,
+                Self::Apt => ::std::option::Option::None,
+            }
+        }
+    }
+    #[automatically_derived]
+    #[allow(deprecated)]
+    impl ::sidex::Decode for InputKind {
+        fn decode(
+            decoder: &mut dyn ::sidex::Decoder,
+        ) -> ::std::result::Result<Self, ::sidex::DecodeError> {
+            let mut out = ::std::option::Option::<Self>::None;
+            decoder.variant(<Self as ::sidex::Shaped>::SHAPE, &mut |case, decoder| {
+                out = ::std::option::Option::Some(match case {
+                    0usize => Self::Generated,
+                    1usize => Self::Value,
+                    2usize => Self::File,
+                    3usize => Self::Bakery,
+                    4usize => Self::Repository,
+                    5usize => Self::Environment,
+                    6usize => Self::Apt,
+                    _ => {
+                        return ::std::result::Result::Err(::sidex::DecodeError::new(
+                            "unknown case",
+                        ));
+                    }
+                });
+                ::std::result::Result::Ok(())
+            })?;
+            out.ok_or_else(|| ::sidex::DecodeError::new("missing case"))
+        }
+    }
+    #[automatically_derived]
+    impl ::serde::Serialize for InputKind {
+        fn serialize<__S: ::serde::Serializer>(
+            &self,
+            serializer: __S,
+        ) -> ::std::result::Result<__S::Ok, __S::Error> {
+            ::sidex::serde::serialize(self, serializer)
+        }
+    }
+    #[automatically_derived]
+    impl<'de> ::serde::Deserialize<'de> for InputKind {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            deserializer: __D,
+        ) -> ::std::result::Result<Self, __D::Error> {
+            ::sidex::serde::deserialize(deserializer)
+        }
+    }
+    #[doc = "Inputs and expected results of a single system build.\n"]
+    #[derive(Clone, Debug)]
+    pub struct BuildManifest {
+        #[doc = ""]
+        pub version: u32,
+        #[doc = ""]
+        pub system: ::sidex::types::Str,
+        #[doc = ""]
+        pub architecture: ::sidex::types::Str,
+        #[doc = ""]
+        pub bakery: ::sidex::types::Str,
+        #[doc = ""]
+        pub image: ::std::option::Option<::sidex::types::Str>,
+        #[doc = ""]
+        pub source_date_epoch: u64,
+        #[doc = "Arguments to bake system, without publication or locking options.\n"]
+        pub arguments: ::sidex::types::Seq<::sidex::types::Str>,
+        #[doc = ""]
+        pub config: ::std::option::Option<::sidex::types::Str>,
+        #[doc = "SHA-256 digest of the archived project.\n"]
+        pub project: ::std::option::Option<::sidex::types::Str>,
+        #[doc = "Only entries used by this build, including cache hits.\n"]
+        pub inputs: ::sidex::types::Map<::sidex::types::Str, Resolution>,
+        #[doc = "Consumers of each input.\n"]
+        pub consumers:
+            ::sidex::types::Map<::sidex::types::Str, ::sidex::types::Seq<::sidex::types::Str>>,
+        #[doc = "Project-relative secret bindings to supply separately.\n"]
+        pub secrets: ::sidex::types::Seq<::sidex::types::Str>,
+        #[doc = "SHA-256 of files or normalized directory archives.\n"]
+        pub outputs: ::sidex::types::Map<::sidex::types::Str, ::sidex::types::Str>,
+    }
+    #[automatically_derived]
+    impl ::sidex::Shaped for BuildManifest {
+        const SHAPE: &'static ::sidex::Shape =
+            &::sidex::Shape::new(
+                "::rugix_bakery::inputs::BuildManifest",
+                ::sidex::shape::ShapeKind::Record(::sidex::shape::RecordShape::new(&[
+                    ::sidex::shape::FieldShape::new("version", ::sidex::shape::shape_of::<u32>),
+                    ::sidex::shape::FieldShape::new(
+                        "system",
+                        ::sidex::shape::shape_of::<::sidex::types::Str>,
+                    ),
+                    ::sidex::shape::FieldShape::new(
+                        "architecture",
+                        ::sidex::shape::shape_of::<::sidex::types::Str>,
+                    ),
+                    ::sidex::shape::FieldShape::new(
+                        "bakery",
+                        ::sidex::shape::shape_of::<::sidex::types::Str>,
+                    ),
+                    ::sidex::shape::FieldShape::new(
+                        "image",
+                        ::sidex::shape::shape_of::<::sidex::types::Str>,
+                    )
+                    .optional(),
+                    ::sidex::shape::FieldShape::new(
+                        "source_date_epoch",
+                        ::sidex::shape::shape_of::<u64>,
+                    )
+                    .json_name("sourceDateEpoch"),
+                    ::sidex::shape::FieldShape::new(
+                        "arguments",
+                        ::sidex::shape::shape_of::<::sidex::types::Seq<::sidex::types::Str>>,
+                    )
+                    .with_docs(
+                        "Arguments to bake system, without publication or locking options.\n",
+                    ),
+                    ::sidex::shape::FieldShape::new(
+                        "config",
+                        ::sidex::shape::shape_of::<::sidex::types::Str>,
+                    )
+                    .optional(),
+                    ::sidex::shape::FieldShape::new(
+                        "project",
+                        ::sidex::shape::shape_of::<::sidex::types::Str>,
+                    )
+                    .with_docs("SHA-256 digest of the archived project.\n")
+                    .optional(),
+                    ::sidex::shape::FieldShape::new(
+                        "inputs",
+                        ::sidex::shape::shape_of::<
+                            ::sidex::types::Map<::sidex::types::Str, Resolution>,
+                        >,
+                    )
+                    .with_docs("Only entries used by this build, including cache hits.\n"),
+                    ::sidex::shape::FieldShape::new(
+                        "consumers",
+                        ::sidex::shape::shape_of::<
+                            ::sidex::types::Map<
+                                ::sidex::types::Str,
+                                ::sidex::types::Seq<::sidex::types::Str>,
+                            >,
+                        >,
+                    )
+                    .with_docs("Consumers of each input.\n"),
+                    ::sidex::shape::FieldShape::new(
+                        "secrets",
+                        ::sidex::shape::shape_of::<::sidex::types::Seq<::sidex::types::Str>>,
+                    )
+                    .with_docs("Project-relative secret bindings to supply separately.\n"),
+                    ::sidex::shape::FieldShape::new(
+                        "outputs",
+                        ::sidex::shape::shape_of::<
+                            ::sidex::types::Map<::sidex::types::Str, ::sidex::types::Str>,
+                        >,
+                    )
+                    .with_docs("SHA-256 of files or normalized directory archives.\n"),
+                ])),
+            )
+            .with_docs("Inputs and expected results of a single system build.\n");
+    }
+    #[automatically_derived]
+    impl ::sidex::Encode for BuildManifest {
+        fn encode(&self) -> ::sidex::View<'_> {
+            ::sidex::View::Record(self)
+        }
+    }
+    #[automatically_derived]
+    #[allow(deprecated)]
+    impl ::sidex::encode::RecordView for BuildManifest {
+        fn shape(&self) -> &'static ::sidex::Shape {
+            <Self as ::sidex::Shaped>::SHAPE
+        }
+        fn field(&self, index: usize) -> ::std::option::Option<::sidex::View<'_>> {
+            match index {
+                0usize => ::std::option::Option::Some(::sidex::Encode::encode(&self.version)),
+                1usize => ::std::option::Option::Some(::sidex::Encode::encode(&self.system)),
+                2usize => ::std::option::Option::Some(::sidex::Encode::encode(&self.architecture)),
+                3usize => ::std::option::Option::Some(::sidex::Encode::encode(&self.bakery)),
+                4usize => self
+                    .image
+                    .as_ref()
+                    .map(|value| ::sidex::Encode::encode(value)),
+                5usize => {
+                    ::std::option::Option::Some(::sidex::Encode::encode(&self.source_date_epoch))
+                }
+                6usize => ::std::option::Option::Some(::sidex::Encode::encode(&self.arguments)),
+                7usize => self
+                    .config
+                    .as_ref()
+                    .map(|value| ::sidex::Encode::encode(value)),
+                8usize => self
+                    .project
+                    .as_ref()
+                    .map(|value| ::sidex::Encode::encode(value)),
+                9usize => ::std::option::Option::Some(::sidex::Encode::encode(&self.inputs)),
+                10usize => ::std::option::Option::Some(::sidex::Encode::encode(&self.consumers)),
+                11usize => ::std::option::Option::Some(::sidex::Encode::encode(&self.secrets)),
+                12usize => ::std::option::Option::Some(::sidex::Encode::encode(&self.outputs)),
+                _ => ::std::option::Option::None,
+            }
+        }
+    }
+    #[automatically_derived]
+    #[allow(deprecated)]
+    impl ::sidex::Decode for BuildManifest {
+        fn decode(
+            decoder: &mut dyn ::sidex::Decoder,
+        ) -> ::std::result::Result<Self, ::sidex::DecodeError> {
+            let mut __field_0 = ::std::option::Option::<u32>::None;
+            let mut __field_1 = ::std::option::Option::<::sidex::types::Str>::None;
+            let mut __field_2 = ::std::option::Option::<::sidex::types::Str>::None;
+            let mut __field_3 = ::std::option::Option::<::sidex::types::Str>::None;
+            let mut __field_4 = ::std::option::Option::<::sidex::types::Str>::None;
+            let mut __field_5 = ::std::option::Option::<u64>::None;
+            let mut __field_6 =
+                ::std::option::Option::<::sidex::types::Seq<::sidex::types::Str>>::None;
+            let mut __field_7 = ::std::option::Option::<::sidex::types::Str>::None;
+            let mut __field_8 = ::std::option::Option::<::sidex::types::Str>::None;
+            let mut __field_9 =
+                ::std::option::Option::<::sidex::types::Map<::sidex::types::Str, Resolution>>::None;
+            let mut __field_10 = ::std::option::Option::<
+                ::sidex::types::Map<::sidex::types::Str, ::sidex::types::Seq<::sidex::types::Str>>,
+            >::None;
+            let mut __field_11 =
+                ::std::option::Option::<::sidex::types::Seq<::sidex::types::Str>>::None;
+            let mut __field_12 = ::std::option::Option::<
+                ::sidex::types::Map<::sidex::types::Str, ::sidex::types::Str>,
+            >::None;
+            decoder.record(<Self as ::sidex::Shaped>::SHAPE, &mut |index, decoder| {
+                match index {
+                    0usize => {
+                        __field_0 =
+                            ::std::option::Option::Some(<u32 as ::sidex::Decode>::decode(decoder)?)
+                    }
+                    1usize => {
+                        __field_1 = ::std::option::Option::Some(
+                            <::sidex::types::Str as ::sidex::Decode>::decode(decoder)?,
+                        )
+                    }
+                    2usize => {
+                        __field_2 = ::std::option::Option::Some(
+                            <::sidex::types::Str as ::sidex::Decode>::decode(decoder)?,
+                        )
+                    }
+                    3usize => {
+                        __field_3 = ::std::option::Option::Some(
+                            <::sidex::types::Str as ::sidex::Decode>::decode(decoder)?,
+                        )
+                    }
+                    4usize => {
+                        __field_4 = ::std::option::Option::Some(
+                            <::sidex::types::Str as ::sidex::Decode>::decode(decoder)?,
+                        )
+                    }
+                    5usize => {
+                        __field_5 =
+                            ::std::option::Option::Some(<u64 as ::sidex::Decode>::decode(decoder)?)
+                    }
+                    6usize => {
+                        __field_6 = ::std::option::Option::Some(<::sidex::types::Seq<
+                            ::sidex::types::Str,
+                        > as ::sidex::Decode>::decode(
+                            decoder
+                        )?)
+                    }
+                    7usize => {
+                        __field_7 = ::std::option::Option::Some(
+                            <::sidex::types::Str as ::sidex::Decode>::decode(decoder)?,
+                        )
+                    }
+                    8usize => {
+                        __field_8 = ::std::option::Option::Some(
+                            <::sidex::types::Str as ::sidex::Decode>::decode(decoder)?,
+                        )
+                    }
+                    9usize => {
+                        __field_9 = ::std::option::Option::Some(<::sidex::types::Map<
+                            ::sidex::types::Str,
+                            Resolution,
+                        > as ::sidex::Decode>::decode(
+                            decoder
+                        )?)
+                    }
+                    10usize => {
+                        __field_10 = ::std::option::Option::Some(<::sidex::types::Map<
+                            ::sidex::types::Str,
+                            ::sidex::types::Seq<::sidex::types::Str>,
+                        > as ::sidex::Decode>::decode(
+                            decoder
+                        )?)
+                    }
+                    11usize => {
+                        __field_11 = ::std::option::Option::Some(<::sidex::types::Seq<
+                            ::sidex::types::Str,
+                        > as ::sidex::Decode>::decode(
+                            decoder
+                        )?)
+                    }
+                    12usize => {
+                        __field_12 = ::std::option::Option::Some(<::sidex::types::Map<
+                            ::sidex::types::Str,
+                            ::sidex::types::Str,
+                        > as ::sidex::Decode>::decode(
+                            decoder
+                        )?)
+                    }
+                    _ => {}
+                }
+                ::std::result::Result::Ok(())
+            })?;
+            ::std::result::Result::Ok(Self {
+                version: __field_0
+                    .ok_or_else(|| ::sidex::DecodeError::new("missing field `version`"))?,
+                system: __field_1
+                    .ok_or_else(|| ::sidex::DecodeError::new("missing field `system`"))?,
+                architecture: __field_2
+                    .ok_or_else(|| ::sidex::DecodeError::new("missing field `architecture`"))?,
+                bakery: __field_3
+                    .ok_or_else(|| ::sidex::DecodeError::new("missing field `bakery`"))?,
+                image: __field_4,
+                source_date_epoch: __field_5
+                    .ok_or_else(|| ::sidex::DecodeError::new("missing field `sourceDateEpoch`"))?,
+                arguments: __field_6
+                    .ok_or_else(|| ::sidex::DecodeError::new("missing field `arguments`"))?,
+                config: __field_7,
+                project: __field_8,
+                inputs: __field_9
+                    .ok_or_else(|| ::sidex::DecodeError::new("missing field `inputs`"))?,
+                consumers: __field_10
+                    .ok_or_else(|| ::sidex::DecodeError::new("missing field `consumers`"))?,
+                secrets: __field_11
+                    .ok_or_else(|| ::sidex::DecodeError::new("missing field `secrets`"))?,
+                outputs: __field_12
+                    .ok_or_else(|| ::sidex::DecodeError::new("missing field `outputs`"))?,
+            })
+        }
+    }
+    impl BuildManifest {
+        #[doc = "Creates a new [`BuildManifest`]."]
+        pub fn new(
+            version: u32,
+            system: impl ::std::convert::Into<::sidex::types::Str>,
+            architecture: impl ::std::convert::Into<::sidex::types::Str>,
+            bakery: impl ::std::convert::Into<::sidex::types::Str>,
+            source_date_epoch: u64,
+            arguments: ::sidex::types::Seq<::sidex::types::Str>,
+            inputs: ::sidex::types::Map<::sidex::types::Str, Resolution>,
+            consumers: ::sidex::types::Map<
+                ::sidex::types::Str,
+                ::sidex::types::Seq<::sidex::types::Str>,
+            >,
+            secrets: ::sidex::types::Seq<::sidex::types::Str>,
+            outputs: ::sidex::types::Map<::sidex::types::Str, ::sidex::types::Str>,
+        ) -> Self {
+            Self {
+                version: version,
+                system: system.into(),
+                architecture: architecture.into(),
+                bakery: bakery.into(),
+                source_date_epoch: source_date_epoch,
+                arguments: arguments,
+                inputs: inputs,
+                consumers: consumers,
+                secrets: secrets,
+                outputs: outputs,
+                image: ::std::default::Default::default(),
+                config: ::std::default::Default::default(),
+                project: ::std::default::Default::default(),
+            }
+        }
+        #[doc = "Sets the value of `version`."]
+        pub fn set_version(&mut self, version: u32) -> &mut Self {
+            self.version = version;
+            self
+        }
+        #[doc = "Sets the value of `version`."]
+        pub fn with_version(mut self, version: u32) -> Self {
+            self.version = version;
+            self
+        }
+        #[doc = "Sets the value of `system`."]
+        pub fn set_system(
+            &mut self,
+            system: impl ::std::convert::Into<::sidex::types::Str>,
+        ) -> &mut Self {
+            self.system = system.into();
+            self
+        }
+        #[doc = "Sets the value of `system`."]
+        pub fn with_system(
+            mut self,
+            system: impl ::std::convert::Into<::sidex::types::Str>,
+        ) -> Self {
+            self.system = system.into();
+            self
+        }
+        #[doc = "Sets the value of `architecture`."]
+        pub fn set_architecture(
+            &mut self,
+            architecture: impl ::std::convert::Into<::sidex::types::Str>,
+        ) -> &mut Self {
+            self.architecture = architecture.into();
+            self
+        }
+        #[doc = "Sets the value of `architecture`."]
+        pub fn with_architecture(
+            mut self,
+            architecture: impl ::std::convert::Into<::sidex::types::Str>,
+        ) -> Self {
+            self.architecture = architecture.into();
+            self
+        }
+        #[doc = "Sets the value of `bakery`."]
+        pub fn set_bakery(
+            &mut self,
+            bakery: impl ::std::convert::Into<::sidex::types::Str>,
+        ) -> &mut Self {
+            self.bakery = bakery.into();
+            self
+        }
+        #[doc = "Sets the value of `bakery`."]
+        pub fn with_bakery(
+            mut self,
+            bakery: impl ::std::convert::Into<::sidex::types::Str>,
+        ) -> Self {
+            self.bakery = bakery.into();
+            self
+        }
+        #[doc = "Sets the value of `image`."]
+        pub fn set_image(
+            &mut self,
+            image: ::std::option::Option<::sidex::types::Str>,
+        ) -> &mut Self {
+            self.image = image;
+            self
+        }
+        #[doc = "Sets the value of `image`."]
+        pub fn with_image(mut self, image: ::std::option::Option<::sidex::types::Str>) -> Self {
+            self.image = image;
+            self
+        }
+        #[doc = "Sets the value of `source_date_epoch`."]
+        pub fn set_source_date_epoch(&mut self, source_date_epoch: u64) -> &mut Self {
+            self.source_date_epoch = source_date_epoch;
+            self
+        }
+        #[doc = "Sets the value of `source_date_epoch`."]
+        pub fn with_source_date_epoch(mut self, source_date_epoch: u64) -> Self {
+            self.source_date_epoch = source_date_epoch;
+            self
+        }
+        #[doc = "Sets the value of `arguments`."]
+        pub fn set_arguments(
+            &mut self,
+            arguments: ::sidex::types::Seq<::sidex::types::Str>,
+        ) -> &mut Self {
+            self.arguments = arguments;
+            self
+        }
+        #[doc = "Sets the value of `arguments`."]
+        pub fn with_arguments(
+            mut self,
+            arguments: ::sidex::types::Seq<::sidex::types::Str>,
+        ) -> Self {
+            self.arguments = arguments;
+            self
+        }
+        #[doc = "Sets the value of `config`."]
+        pub fn set_config(
+            &mut self,
+            config: ::std::option::Option<::sidex::types::Str>,
+        ) -> &mut Self {
+            self.config = config;
+            self
+        }
+        #[doc = "Sets the value of `config`."]
+        pub fn with_config(mut self, config: ::std::option::Option<::sidex::types::Str>) -> Self {
+            self.config = config;
+            self
+        }
+        #[doc = "Sets the value of `project`."]
+        pub fn set_project(
+            &mut self,
+            project: ::std::option::Option<::sidex::types::Str>,
+        ) -> &mut Self {
+            self.project = project;
+            self
+        }
+        #[doc = "Sets the value of `project`."]
+        pub fn with_project(mut self, project: ::std::option::Option<::sidex::types::Str>) -> Self {
+            self.project = project;
+            self
+        }
+        #[doc = "Sets the value of `inputs`."]
+        pub fn set_inputs(
+            &mut self,
+            inputs: ::sidex::types::Map<::sidex::types::Str, Resolution>,
+        ) -> &mut Self {
+            self.inputs = inputs;
+            self
+        }
+        #[doc = "Sets the value of `inputs`."]
+        pub fn with_inputs(
+            mut self,
+            inputs: ::sidex::types::Map<::sidex::types::Str, Resolution>,
+        ) -> Self {
+            self.inputs = inputs;
+            self
+        }
+        #[doc = "Sets the value of `consumers`."]
+        pub fn set_consumers(
+            &mut self,
+            consumers: ::sidex::types::Map<
+                ::sidex::types::Str,
+                ::sidex::types::Seq<::sidex::types::Str>,
+            >,
+        ) -> &mut Self {
+            self.consumers = consumers;
+            self
+        }
+        #[doc = "Sets the value of `consumers`."]
+        pub fn with_consumers(
+            mut self,
+            consumers: ::sidex::types::Map<
+                ::sidex::types::Str,
+                ::sidex::types::Seq<::sidex::types::Str>,
+            >,
+        ) -> Self {
+            self.consumers = consumers;
+            self
+        }
+        #[doc = "Sets the value of `secrets`."]
+        pub fn set_secrets(
+            &mut self,
+            secrets: ::sidex::types::Seq<::sidex::types::Str>,
+        ) -> &mut Self {
+            self.secrets = secrets;
+            self
+        }
+        #[doc = "Sets the value of `secrets`."]
+        pub fn with_secrets(mut self, secrets: ::sidex::types::Seq<::sidex::types::Str>) -> Self {
+            self.secrets = secrets;
+            self
+        }
+        #[doc = "Sets the value of `outputs`."]
+        pub fn set_outputs(
+            &mut self,
+            outputs: ::sidex::types::Map<::sidex::types::Str, ::sidex::types::Str>,
+        ) -> &mut Self {
+            self.outputs = outputs;
+            self
+        }
+        #[doc = "Sets the value of `outputs`."]
+        pub fn with_outputs(
+            mut self,
+            outputs: ::sidex::types::Map<::sidex::types::Str, ::sidex::types::Str>,
+        ) -> Self {
+            self.outputs = outputs;
+            self
+        }
+    }
+    #[automatically_derived]
+    impl ::serde::Serialize for BuildManifest {
+        fn serialize<__S: ::serde::Serializer>(
+            &self,
+            serializer: __S,
+        ) -> ::std::result::Result<__S::Ok, __S::Error> {
+            ::sidex::serde::serialize(self, serializer)
+        }
+    }
+    #[automatically_derived]
+    impl<'de> ::serde::Deserialize<'de> for BuildManifest {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            deserializer: __D,
+        ) -> ::std::result::Result<Self, __D::Error> {
+            ::sidex::serde::deserialize(deserializer)
+        }
+    }
+}
 pub mod layers {
     #![doc = "Layer configuration.\n"]
     #![allow(

@@ -1,0 +1,64 @@
+//! Inputs shared by builds and the record of a single system build.
+
+/// Project-wide resolutions indexed by scope, name and request.
+record Lockfile {
+    version: u32,
+    entries: [string: Resolution],
+}
+
+/// A generated identity, a resolved value, or a retained file.
+#[rust(derive(PartialEq, Eq))]
+record Resolution {
+    /// How Bakery acquired the input.
+    kind: InputKind,
+    /// Original constraint, URL, or context identity that selects this entry.
+    request: string,
+    /// Resolved text, commit, image reference, or APT redirect or absence marker.
+    value?: string,
+    /// Lowercase hexadecimal SHA-256 of retained bytes, if any.
+    sha256?: string,
+    /// Size of the retained file in bytes.
+    size?: u64,
+}
+
+#[json(tagged = externally, rename_all = "kebab-case")]
+#[rust(derive(Copy, PartialEq, Eq))]
+variant InputKind {
+    /// Persistent project identity preserved by updates.
+    Generated,
+    /// Text returned by a resolver.
+    Value,
+    /// Downloaded or generated file.
+    File,
+    /// Bakery image selected by the launcher for this host architecture.
+    Bakery,
+    /// Git commit and its source snapshot.
+    Repository,
+    /// Tooling image stored as an OCI archive.
+    Environment,
+    /// APT acquisition, redirect or missing resource.
+    Apt,
+}
+
+/// Inputs and expected results of a single system build.
+record BuildManifest {
+    version: u32,
+    system: string,
+    architecture: string,
+    bakery: string,
+    image?: string,
+    source_date_epoch: u64,
+    /// Arguments to bake system, without publication or locking options.
+    arguments: [string],
+    config?: string,
+    /// SHA-256 digest of the archived project.
+    project?: string,
+    /// Only entries used by this build, including cache hits.
+    inputs: [string: Resolution],
+    /// Consumers of each input.
+    consumers: [string: [string]],
+    /// Project-relative secret bindings to supply separately.
+    secrets: [string],
+    /// SHA-256 of files or normalized directory archives.
+    outputs: [string: string],
+}

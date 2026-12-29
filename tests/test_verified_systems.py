@@ -152,6 +152,7 @@ def test_efi_verified_inventory_selection(
         assert {path.name for path in output.iterdir()} == {
             "sbom.spdx.json",
             "build-context.json",
+            "manifest.json",
         }
 
 
