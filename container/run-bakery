@@ -78,7 +78,7 @@ if [ "${RUGIX_DEV}" = "false" ] && ! is_image_id "$RUGIX_BAKERY_IMAGE"; then
     $DOCKER pull "${RUGIX_BAKERY_IMAGE}" >&2
     if [[ "$RUGIX_BAKERY_IMAGE" = *@sha256:* ]]; then
         reference=$RUGIX_BAKERY_IMAGE
-    else
+    elif [ "${1:-}" != completions ]; then
         digests=$($DOCKER image inspect --format='{{range .RepoDigests}}{{println .}}{{end}}' "$RUGIX_BAKERY_IMAGE")
         repository=$RUGIX_BAKERY_IMAGE
         if [[ "${repository##*/}" = *:* ]]; then
