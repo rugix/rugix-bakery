@@ -35,6 +35,7 @@ pub fn execute(name: &str) -> BakeryResult<()> {
         "dm-verity" => integrity::verity(),
         "append-verity" => integrity::append_verity(),
         "efi-stub" | "systemd-boot" => boot::select_efi(name),
+        "grub-efi" => boot::grub_efi(),
         "initrd-debian" => boot::initrd(),
         "kernel-debian" => verified::kernel(),
         "uki" => boot::uki(),

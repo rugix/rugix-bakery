@@ -12348,6 +12348,8 @@ pub mod systems {
     pub struct SystemOptions {
         #[doc = "Use squashfs for system filesystems by default.\n"]
         pub use_squashfs: ::std::option::Option<super::images::SquashfsOptions>,
+        #[doc = "Origin of GRUB for the target `generic-grub-efi`. Defaults to `bakery`.\n"]
+        pub grub_source: ::std::option::Option<GrubSource>,
     }
     #[automatically_derived]
     impl ::sidex::Shaped for SystemOptions {
@@ -12361,6 +12363,15 @@ pub mod systems {
                 .with_docs("Use squashfs for system filesystems by default.\n")
                 .optional()
                 .json_name("use-squashfs"),
+                ::sidex::shape::FieldShape::new(
+                    "grub_source",
+                    ::sidex::shape::shape_of::<GrubSource>,
+                )
+                .with_docs(
+                    "Origin of GRUB for the target `generic-grub-efi`. Defaults to `bakery`.\n",
+                )
+                .optional()
+                .json_name("grub-source"),
             ])),
         )
         .with_attrs(&[::sidex::shape::Attr::List {
@@ -12389,6 +12400,10 @@ pub mod systems {
                     .use_squashfs
                     .as_ref()
                     .map(|value| ::sidex::Encode::encode(value)),
+                1usize => self
+                    .grub_source
+                    .as_ref()
+                    .map(|value| ::sidex::Encode::encode(value)),
                 _ => ::std::option::Option::None,
             }
         }
@@ -12400,11 +12415,17 @@ pub mod systems {
             decoder: &mut dyn ::sidex::Decoder,
         ) -> ::std::result::Result<Self, ::sidex::DecodeError> {
             let mut __field_0 = ::std::option::Option::<super::images::SquashfsOptions>::None;
+            let mut __field_1 = ::std::option::Option::<GrubSource>::None;
             decoder.record(<Self as ::sidex::Shaped>::SHAPE, &mut |index, decoder| {
                 match index {
                     0usize => {
                         __field_0 = ::std::option::Option::Some(
                             <super::images::SquashfsOptions as ::sidex::Decode>::decode(decoder)?,
+                        )
+                    }
+                    1usize => {
+                        __field_1 = ::std::option::Option::Some(
+                            <GrubSource as ::sidex::Decode>::decode(decoder)?,
                         )
                     }
                     _ => {}
@@ -12413,6 +12434,7 @@ pub mod systems {
             })?;
             ::std::result::Result::Ok(Self {
                 use_squashfs: __field_0,
+                grub_source: __field_1,
             })
         }
     }
@@ -12421,6 +12443,7 @@ pub mod systems {
         pub fn new() -> Self {
             Self {
                 use_squashfs: ::std::default::Default::default(),
+                grub_source: ::std::default::Default::default(),
             }
         }
         #[doc = "Sets the value of `use_squashfs`."]
@@ -12437,6 +12460,19 @@ pub mod systems {
             use_squashfs: ::std::option::Option<super::images::SquashfsOptions>,
         ) -> Self {
             self.use_squashfs = use_squashfs;
+            self
+        }
+        #[doc = "Sets the value of `grub_source`."]
+        pub fn set_grub_source(
+            &mut self,
+            grub_source: ::std::option::Option<GrubSource>,
+        ) -> &mut Self {
+            self.grub_source = grub_source;
+            self
+        }
+        #[doc = "Sets the value of `grub_source`."]
+        pub fn with_grub_source(mut self, grub_source: ::std::option::Option<GrubSource>) -> Self {
+            self.grub_source = grub_source;
             self
         }
     }
@@ -12456,6 +12492,122 @@ pub mod systems {
     }
     #[automatically_derived]
     impl<'de> ::serde::Deserialize<'de> for SystemOptions {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            deserializer: __D,
+        ) -> ::std::result::Result<Self, __D::Error> {
+            ::sidex::serde::deserialize(deserializer)
+        }
+    }
+    #[doc = "Origin of GRUB.\n"]
+    #[derive(Clone, Debug, Copy, PartialEq, Eq)]
+    pub enum GrubSource {
+        #[doc = "GRUB of Rugix Bakery.\n"]
+        Bakery,
+        #[doc = "GRUB from the root filesystem of the system.\n"]
+        Rootfs,
+    }
+    #[automatically_derived]
+    impl ::sidex::Shaped for GrubSource {
+        const SHAPE: &'static ::sidex::Shape = &::sidex::Shape::new(
+            "::rugix_bakery::systems::GrubSource",
+            ::sidex::shape::ShapeKind::Variant(
+                ::sidex::shape::VariantShape::new(&[
+                    ::sidex::shape::CaseShape::new("Bakery", ::std::option::Option::None)
+                        .with_docs("GRUB of Rugix Bakery.\n")
+                        .json_name("bakery"),
+                    ::sidex::shape::CaseShape::new("Rootfs", ::std::option::Option::None)
+                        .with_docs("GRUB from the root filesystem of the system.\n")
+                        .json_name("rootfs"),
+                ])
+                .json_tagging(::sidex::formats::json::Tagging::External),
+            ),
+        )
+        .with_docs("Origin of GRUB.\n")
+        .with_attrs(&[
+            ::sidex::shape::Attr::List {
+                path: "json",
+                args: &[
+                    ::sidex::shape::Attr::Assign {
+                        path: "tagged",
+                        value: ::sidex::shape::AttrValue::Path("externally"),
+                    },
+                    ::sidex::shape::Attr::Assign {
+                        path: "rename_all",
+                        value: ::sidex::shape::AttrValue::String("kebab-case"),
+                    },
+                ],
+            },
+            ::sidex::shape::Attr::List {
+                path: "rust",
+                args: &[::sidex::shape::Attr::List {
+                    path: "derive",
+                    args: &[
+                        ::sidex::shape::Attr::Path("Copy"),
+                        ::sidex::shape::Attr::Path("PartialEq"),
+                        ::sidex::shape::Attr::Path("Eq"),
+                    ],
+                }],
+            },
+        ]);
+    }
+    #[automatically_derived]
+    impl ::sidex::Encode for GrubSource {
+        fn encode(&self) -> ::sidex::View<'_> {
+            ::sidex::View::Variant(self)
+        }
+    }
+    #[automatically_derived]
+    #[allow(deprecated)]
+    impl ::sidex::encode::VariantView for GrubSource {
+        fn shape(&self) -> &'static ::sidex::Shape {
+            <Self as ::sidex::Shaped>::SHAPE
+        }
+        fn case(&self) -> usize {
+            match *self {
+                Self::Bakery => 0usize,
+                Self::Rootfs => 1usize,
+            }
+        }
+        fn payload(&self) -> ::std::option::Option<::sidex::View<'_>> {
+            match self {
+                Self::Bakery => ::std::option::Option::None,
+                Self::Rootfs => ::std::option::Option::None,
+            }
+        }
+    }
+    #[automatically_derived]
+    #[allow(deprecated)]
+    impl ::sidex::Decode for GrubSource {
+        fn decode(
+            decoder: &mut dyn ::sidex::Decoder,
+        ) -> ::std::result::Result<Self, ::sidex::DecodeError> {
+            let mut out = ::std::option::Option::<Self>::None;
+            decoder.variant(<Self as ::sidex::Shaped>::SHAPE, &mut |case, decoder| {
+                out = ::std::option::Option::Some(match case {
+                    0usize => Self::Bakery,
+                    1usize => Self::Rootfs,
+                    _ => {
+                        return ::std::result::Result::Err(::sidex::DecodeError::new(
+                            "unknown case",
+                        ));
+                    }
+                });
+                ::std::result::Result::Ok(())
+            })?;
+            out.ok_or_else(|| ::sidex::DecodeError::new("missing case"))
+        }
+    }
+    #[automatically_derived]
+    impl ::serde::Serialize for GrubSource {
+        fn serialize<__S: ::serde::Serializer>(
+            &self,
+            serializer: __S,
+        ) -> ::std::result::Result<__S::Ok, __S::Error> {
+            ::sidex::serde::serialize(self, serializer)
+        }
+    }
+    #[automatically_derived]
+    impl<'de> ::serde::Deserialize<'de> for GrubSource {
         fn deserialize<__D: ::serde::Deserializer<'de>>(
             deserializer: __D,
         ) -> ::std::result::Result<Self, __D::Error> {

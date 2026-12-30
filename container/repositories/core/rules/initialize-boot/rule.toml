@@ -9,13 +9,14 @@ description = "Boot filesystem source tree."
 kind = "directory"
 description = "Configuration filesystem source tree."
 
+[inputs.bootloader]
+kind = "directory"
+description = "Bootloader files for the configuration tree. Required for generic-grub-efi and rpi-uboot."
+default = { tree = {} }
+
 [parameters.target]
 default = "unknown"
 description = "Rugix boot target: rpi-tryboot, rpi-uboot, generic-grub-efi, bsp, or unknown."
-
-[parameters.architecture]
-default = "amd64"
-description = "Target architecture."
 
 [execution]
 type = "run"

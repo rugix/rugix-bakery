@@ -25,7 +25,8 @@ def test_efi_system_updates_from_baked_bundle(
     bundle_url: Callable[[Path], str],
 ) -> None:
     """Boot an image, install the bundle of the same system, and commit it.
-    Both systems keep the file metadata that the layer recipes set up."""
+    One system boots with the GRUB of Rugix Bakery and the other with its own. Both
+    keep the file metadata that the layer recipes set up."""
     filesystem = "squashfs" if boot_system == "efi-squashfs" else "ext4"
     info = rugix.assert_boot(default="a", active="a")
     assert info.boot_flow == "grub"

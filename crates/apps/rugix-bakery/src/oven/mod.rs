@@ -93,6 +93,14 @@ pub fn bake_system(
     {
         bail!("options and bundle encoding settings require target or image");
     }
+    if system_config
+        .options
+        .as_ref()
+        .is_some_and(|options| options.grub_source.is_some())
+        && !matches!(system_config.target, Some(Target::GenericGrubEfi))
+    {
+        bail!("options.grub-source requires target = \"generic-grub-efi\"");
+    }
     if !standard
         && bundle_options.is_some_and(|opts| opts.disable_compression || opts.chunker.is_some())
     {

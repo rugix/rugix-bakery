@@ -1,1 +1,0 @@
-2.12 b30919fa5be280417c17ac561bb1650f60cfb80cc6237fa1e2b6f56154cb9c91 https://ftpmirror.gnu.org/gnu/grub/grub-2.12.tar.gz

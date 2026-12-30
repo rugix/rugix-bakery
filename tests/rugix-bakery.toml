@@ -10,7 +10,7 @@ target = "generic-grub-efi"
 layer = "efi"
 architecture = "amd64"
 target = "generic-grub-efi"
-options = { use-squashfs = {} }
+options = { use-squashfs = {}, grub-source = "rootfs" }
 
 [systems.debian-package-musl]
 layer = "debian-package-musl"

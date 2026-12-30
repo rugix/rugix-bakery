@@ -32,6 +32,18 @@ record SystemConfig {
 record SystemOptions {
     /// Use squashfs for system filesystems by default.
     use_squashfs?: SquashfsOptions,
+    /// Origin of GRUB for the target `generic-grub-efi`. Defaults to `bakery`.
+    grub_source?: GrubSource,
+}
+
+/// Origin of GRUB.
+#[json(tagged=externally, rename_all = "kebab-case")]
+#[rust(derive(Copy, PartialEq, Eq))]
+variant GrubSource {
+    /// GRUB of Rugix Bakery.
+    Bakery,
+    /// GRUB from the root filesystem of the system.
+    Rootfs,
 }
 
 /// Architecture.

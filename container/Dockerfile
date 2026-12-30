@@ -1,3 +1,19 @@
+# GRUB images for both targets, which are data and not host executables.
+FROM debian:trixie AS grub
+
+COPY container/repositories/core/rules/grub-efi /rule
+
+RUN set -eu; \
+    dpkg --add-architecture amd64; \
+    dpkg --add-architecture arm64; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends \
+        grub-common grub-efi-amd64-bin:amd64 grub-efi-arm64-bin:arm64; \
+    mkdir /grub; \
+    bash /rule/build.sh amd64 /grub/amd64.efi; \
+    bash /rule/build.sh arm64 /grub/arm64.efi; \
+    dpkg-query -W -f '${source:Version}\n' grub-common > /grub/version
+
 FROM debian:bookworm
 
 ARG TARGETPLATFORM
@@ -28,6 +44,7 @@ RUN apt-get -y update \
         qemu-user-static \
         skopeo \
         squashfs-tools \
+        u-boot-tools \
         wget \
         xdelta3 \
         xz-utils \
@@ -146,6 +163,7 @@ RUN set -eu; \
     curl -fsSL https://raw.githubusercontent.com/raspberrypi/rpi-eeprom/f54693eca0a170bca62313cd781976e47bacdeb1/LICENSE -o /usr/local/share/licenses/rpi-eeprom/LICENSE
 
 COPY boot /usr/share/rugix/boot
+COPY --from=grub /grub /usr/share/rugix/boot/grub
 COPY container/repositories /usr/share/rugix/repositories
 COPY container/templates /usr/share/rugix/templates
 

@@ -16,7 +16,7 @@ use crate::config::images::{Filesystem, ImageLayout};
 use crate::config::recipes::ParameterValue;
 use crate::config::rules::ArtifactKind;
 use crate::config::sources::SourcesConfig;
-use crate::config::systems::{SystemConfig, Target};
+use crate::config::systems::{Architecture, GrubSource, SystemConfig, Target};
 use crate::project::repositories::ProjectRepositories;
 use crate::BakeryResult;
 
@@ -56,9 +56,10 @@ pub fn plan_sources(
     sources: &SourcesConfig,
 ) -> BakeryResult<Artifact> {
     let components = match config.target {
-        Some(Target::GenericGrubEfi) => "grub",
+        // The dpkg database of the root filesystem covers its own GRUB.
+        Some(Target::GenericGrubEfi) if grub_source(config) == GrubSource::Bakery => "grub",
         Some(Target::RpiUboot) => "u-boot raspberrypi-firmware",
-        Some(Target::RpiTryboot | Target::Bsp | Target::Unknown) | None => "",
+        _ => "",
     };
     let outputs = planner.core_rule(
         "debian-sources",
@@ -131,24 +132,20 @@ impl Pipeline {
         };
         let pipeline = self.clone();
         let mut inputs = path_artifacts(paths)?;
+        let bootloader = self.plan_bootloader(&mut planner, &inputs["rootfs"])?;
         let initialized = planner.core_rule(
             "initialize-boot",
             BTreeMap::from([
                 ("boot".into(), inputs["boot"].clone()),
                 ("config".into(), inputs["config"].clone()),
+                ("bootloader".into(), bootloader),
             ]),
-            BTreeMap::from([
-                (
-                    "target".into(),
-                    ParameterValue::String(
-                        target_name(self.config.target.as_ref().unwrap_or(&Target::Unknown)).into(),
-                    ),
+            BTreeMap::from([(
+                "target".into(),
+                ParameterValue::String(
+                    target_name(self.config.target.as_ref().unwrap_or(&Target::Unknown)).into(),
                 ),
-                (
-                    "architecture".into(),
-                    ParameterValue::String(self.config.architecture.as_str().into()),
-                ),
-            ]),
+            )]),
         )?;
         inputs.insert("boot".into(), initialized["boot"].clone());
         inputs.insert("config".into(), initialized["config"].clone());
@@ -204,6 +201,46 @@ impl Pipeline {
             pipeline.populate(inputs, &layout)
         });
         Ok(planner.finish(outputs))
+    }
+
+    /// Plan the bootloader files that the target needs on the configuration partition.
+    fn plan_bootloader(&self, planner: &mut Planner, rootfs: &Artifact) -> BakeryResult<Artifact> {
+        let architecture = self.config.architecture;
+        let mut parameters = BTreeMap::from([(
+            "architecture".into(),
+            ParameterValue::String(architecture.as_str().into()),
+        )]);
+        match self.config.target {
+            Some(Target::GenericGrubEfi) => {
+                let path = match architecture {
+                    Architecture::Amd64 => "EFI/BOOT/BOOTX64.efi",
+                    Architecture::Arm64 => "EFI/BOOT/BOOTAA64.efi",
+                    _ => bail!(
+                        "no GRUB support for architecture `{}`",
+                        architecture.as_str()
+                    ),
+                };
+                let mut inputs = BTreeMap::new();
+                let source = match grub_source(&self.config) {
+                    GrubSource::Bakery => "bakery",
+                    GrubSource::Rootfs => {
+                        inputs.insert("rootfs".into(), rootfs.clone());
+                        "rootfs"
+                    }
+                };
+                parameters.insert("source".into(), ParameterValue::String(source.into()));
+                let grub = planner.core_rule("grub-efi", inputs, parameters)?;
+                Ok(directory(BTreeMap::from([(
+                    PathBuf::from(path),
+                    grub["image"].clone(),
+                )])))
+            }
+            Some(Target::RpiUboot) => {
+                let uboot = planner.core_rule("rpi-u-boot", BTreeMap::new(), parameters)?;
+                Ok(uboot["files"].clone())
+            }
+            _ => Ok(directory(BTreeMap::new())),
+        }
     }
 
     fn populate(&self, paths: &BTreeMap<Str, PathBuf>, layout: &ImageLayout) -> BakeryResult<Plan> {
@@ -466,6 +503,14 @@ fn validate_root(root: &str) -> BakeryResult<()> {
         bail!("filesystem root must be a nonempty relative path without '..'");
     }
     Ok(())
+}
+
+fn grub_source(config: &SystemConfig) -> GrubSource {
+    config
+        .options
+        .as_ref()
+        .and_then(|options| options.grub_source)
+        .unwrap_or(GrubSource::Bakery)
 }
 
 fn target_name(target: &Target) -> &'static str {
