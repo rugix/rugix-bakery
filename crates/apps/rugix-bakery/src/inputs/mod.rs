@@ -6,6 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::{self, Write};
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -60,7 +61,10 @@ impl Session {
             }
             fs::create_dir_all(path).whatever("unable to create input records")?;
         }
-        fs::create_dir_all(store.0.join("blobs")).whatever("unable to create input store")?;
+        let blobs = store.0.join("blobs");
+        fs::create_dir_all(&blobs).whatever("unable to create input store")?;
+        // Helpers in chroots see the store but may not see the project directory.
+        crate::utils::fs::assign_project_owner(project, &blobs)?;
         write(&store.0.join("locked"), &locked)?;
         apt::prepare(&store)?;
         for (key, entry) in &locks {
@@ -195,6 +199,11 @@ pub fn update(selector: Option<&str>) -> BakeryResult<()> {
     save(path, &entries)
 }
 
+enum Acquisition {
+    Resolve,
+    Record,
+}
+
 impl Store {
     /// Resolve once per key. A missing blob can only be replenished with identical bytes.
     pub fn resolve(
@@ -202,6 +211,17 @@ impl Store {
         name: &str,
         kind: InputKind,
         request: &str,
+        acquire: impl FnOnce(Option<&Resolution>, &Path) -> BakeryResult<Option<String>>,
+    ) -> BakeryResult<Resolution> {
+        self.acquire(name, kind, request, Acquisition::Resolve, acquire)
+    }
+
+    fn acquire(
+        &self,
+        name: &str,
+        kind: InputKind,
+        request: &str,
+        mode: Acquisition,
         acquire: impl FnOnce(Option<&Resolution>, &Path) -> BakeryResult<Option<String>>,
     ) -> BakeryResult<Resolution> {
         let key = if request.is_empty() {
@@ -227,6 +247,7 @@ impl Store {
             None
         };
         let reusable = match &previous {
+            _ if matches!(mode, Acquisition::Record) => None,
             Some(
                 entry @ Resolution {
                     sha256: Some(digest),
@@ -261,6 +282,10 @@ impl Store {
                 bail!("input {key} differs from its lockfile entry, refusing changed content");
             }
             if let Some(digest) = &entry.sha256 {
+                // Identical bytes share one blob, even across producers with different modes.
+                fs::set_permissions(&file, fs::Permissions::from_mode(0o600))
+                    .whatever("unable to protect input blob")?;
+                crate::utils::fs::assign_project_owner(&self.0.join("blobs"), &file)?;
                 fs::rename(&file, self.blob(digest)?).whatever("unable to retain input")?;
             }
             write(&path, &entry)?;
@@ -345,6 +370,13 @@ fn save(path: &Path, entries: &Entries) -> BakeryResult<()> {
         ),
     )?;
     crate::utils::fs::assign_project_owner(Path::new("."), path)
+}
+
+fn restore(source: &Path, destination: &Path) -> BakeryResult<u64> {
+    let size = fs::copy(source, destination).whatever("unable to restore locked input")?;
+    fs::set_permissions(destination, fs::Permissions::from_mode(0o644))
+        .whatever("unable to set restored file permissions")?;
+    Ok(size)
 }
 
 pub fn hash(path: &Path) -> BakeryResult<String> {

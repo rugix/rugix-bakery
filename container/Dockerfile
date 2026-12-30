@@ -184,6 +184,6 @@ RUN if [ "$TARGETPLATFORM" = "linux/amd64" ]; then \
         exit 1; \
     fi
 
-RUN ln -s rugix-bakery /usr/local/bin/rugix-lock
+RUN ln -s rugix-bakery /usr/local/bin/rugix-build
 
 ENTRYPOINT ["/usr/local/bin/rugix-bakery"]

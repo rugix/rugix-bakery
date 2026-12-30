@@ -1,4 +1,4 @@
-//! The rugix-lock helper, also available in isolated rules and recipe chroots.
+//! The rugix-build helper, also available in isolated rules and recipe chroots.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -9,12 +9,45 @@ use clap::Parser;
 use reportify::{bail, whatever, ResultExt};
 use url::Url;
 
-use super::Store;
+use super::{Acquisition, Store};
 use crate::config::inputs::InputKind;
 use crate::BakeryResult;
 
 #[derive(Parser)]
+#[command(
+    name = "rugix-build",
+    about = "Interact with Rugix Bakery from a rule or recipe"
+)]
 enum Helper {
+    /// Resolve an input once and reuse the result.
+    #[command(subcommand)]
+    Lock(Lock),
+    /// Retain an existing input and check it against the lockfile.
+    #[command(subcommand)]
+    Record(Record),
+}
+
+#[derive(clap::Subcommand)]
+enum Record {
+    /// Record a UTF-8 string.
+    Value {
+        name: String,
+        #[arg(allow_hyphen_values = true)]
+        value: String,
+        #[arg(long, default_value = "")]
+        request: String,
+    },
+    /// Record the bytes of a regular file.
+    File {
+        name: String,
+        path: PathBuf,
+        #[arg(long, default_value = "")]
+        request: String,
+    },
+}
+
+#[derive(clap::Subcommand)]
+enum Lock {
     /// Generate a persistent project identity.
     Generate {
         name: String,
@@ -24,7 +57,7 @@ enum Helper {
     /// Resolve a request to a string.
     Resolve {
         name: String,
-        #[arg(long)]
+        #[arg(long, default_value = "")]
         request: String,
         #[arg(last = true, required = true)]
         command: Vec<String>,
@@ -32,7 +65,7 @@ enum Helper {
     /// Save a command's stdout as a file.
     File {
         name: String,
-        #[arg(long)]
+        #[arg(long, default_value = "")]
         request: String,
         #[arg(long)]
         output: PathBuf,
@@ -50,20 +83,50 @@ enum Helper {
 }
 
 pub fn run() -> BakeryResult<()> {
+    let helper = Helper::parse();
     let store = Store(
         env::var_os("RUGIX_INPUTS")
-            .ok_or_else(|| whatever!("rugix-lock requires a build with --lock or --locked"))?
+            .ok_or_else(|| whatever!("rugix-build requires a build with --lock or --locked"))?
             .into(),
     );
     let scope = env::var("RUGIX_INPUT_SCOPE").whatever("missing input scope")?;
-    let (name, kind, request, command) = match Helper::parse() {
-        Helper::Generate { name, command } => (
+    let lock = match helper {
+        Helper::Lock(lock) => lock,
+        Helper::Record(record) => {
+            let (name, request, kind) = match &record {
+                Record::Value { name, request, .. } => (name, request, InputKind::Value),
+                Record::File { name, request, .. } => (name, request, InputKind::File),
+            };
+            store.acquire(
+                &format!("{scope}/{name}"),
+                kind,
+                request,
+                Acquisition::Record,
+                |_, file| match &record {
+                    Record::Value { value, .. } => Ok(Some(value.clone())),
+                    Record::File { path, .. } => {
+                        if !fs::metadata(path)
+                            .whatever_with(|_| format!("unable to inspect {path:?}"))?
+                            .is_file()
+                        {
+                            bail!("expected a regular file at {path:?}");
+                        }
+                        fs::copy(path, file).whatever("unable to stage recorded file")?;
+                        Ok(None)
+                    }
+                },
+            )?;
+            return Ok(());
+        }
+    };
+    let (name, kind, request, command) = match lock {
+        Lock::Generate { name, command } => (
             format!("id/{name}"),
             InputKind::Generated,
             String::new(),
             command,
         ),
-        Helper::Resolve {
+        Lock::Resolve {
             name,
             request,
             command,
@@ -73,10 +136,10 @@ pub fn run() -> BakeryResult<()> {
             request,
             command,
         ),
-        Helper::Fetch { name, url, output } => {
+        Lock::Fetch { name, url, output } => {
             return store.fetch(&format!("{scope}/{name}"), &url, &output)
         }
-        Helper::File {
+        Lock::File {
             name,
             request,
             output,
@@ -99,7 +162,7 @@ pub fn run() -> BakeryResult<()> {
                     Ok(None)
                 },
             )?;
-            return copy(&store.file(&entry)?, &output);
+            return super::restore(&store.file(&entry)?, &output).map(|_| ());
         }
     };
     let entry = store.resolve(&name, kind, &request, |_, _| {
@@ -111,9 +174,13 @@ pub fn run() -> BakeryResult<()> {
         if !output.status.success() {
             bail!("value resolver for {name} failed");
         }
-        Ok(Some(
-            String::from_utf8(output.stdout).whatever("resolved value must be UTF-8")?,
-        ))
+        let mut value =
+            String::from_utf8(output.stdout).whatever("resolved value must be UTF-8")?;
+        if kind == InputKind::Value {
+            // Match shell command substitution when a script records the same value.
+            value.truncate(value.trim_end_matches('\n').len());
+        }
+        Ok(Some(value))
     })?;
     std::io::stdout()
         .write_all(
@@ -142,7 +209,7 @@ impl Store {
             }
             Ok(None)
         })?;
-        copy(&self.file(&entry)?, output)
+        super::restore(&self.file(&entry)?, output).map(|_| ())
     }
 }
 
@@ -154,12 +221,7 @@ pub fn validate_lockable_url(raw: &str) -> BakeryResult<()> {
         || url.query().is_some()
         || url.fragment().is_some()
     {
-        bail!("locked URLs must not contain credentials, queries or fragments. Use rugix-lock file for authenticated downloads");
+        bail!("locked URLs must not contain credentials, queries or fragments. Use rugix-build lock file for authenticated downloads");
     }
-    Ok(())
-}
-
-fn copy(source: &Path, output: &Path) -> BakeryResult<()> {
-    fs::copy(source, output).whatever("unable to copy locked input")?;
     Ok(())
 }

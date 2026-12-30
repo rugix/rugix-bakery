@@ -33,7 +33,7 @@ def prepare(project: Path) -> None:
     script.write_text(
         """#!/bin/sh
 set -eu
-rugix-lock generate product -- cat /proc/sys/kernel/random/uuid > "$RUGIX_ROOT_DIR/id"
+rugix-build lock generate product -- cat /proc/sys/kernel/random/uuid > "$RUGIX_ROOT_DIR/id"
 """
     )
     script.chmod(0o755)
@@ -50,8 +50,8 @@ outputs.binary = { kind = "file", path = "binary" }
     )
     (rule / "build").write_text(
         """set -eu
-version=$(rugix-lock resolve version --request stable -- cat "$RUGIX_PROJECT_DIR/latest")
-rugix-lock file payload --request "$version" --output payload -- cat "$RUGIX_PROJECT_DIR/payload"
+version=$(rugix-build lock resolve version --request stable -- cat "$RUGIX_PROJECT_DIR/latest")
+rugix-build lock file payload --request "$version" --output payload -- cat "$RUGIX_PROJECT_DIR/payload"
 cat /run/rugix/bakery/work/inputs/root/id payload > /run/rugix/bakery/work/outputs/binary
 """
     )
@@ -69,6 +69,14 @@ binary = { rule = {node = "app", output = "binary"} }
         )
     (project / "latest").write_text("1")
     (project / "payload").write_text("v1")
+
+
+def reset_cache(project: Path, *, keep_blobs: bool = False) -> None:
+    """Start fresh without deleting root-owned Docker cache entries."""
+    cache = project / ".rugix"
+    previous = cache.rename(project / (".old-cache" if keep_blobs else ".unused-cache"))
+    if keep_blobs:
+        shutil.copytree(previous / "inputs/blobs", cache / "inputs/blobs")
 
 
 def track_project(project: Path) -> None:
@@ -124,12 +132,56 @@ def test_input_updates(
         env_project.run([*bake, "--locked"])
     env_project.run(bake)
     assert output.read_bytes() == identity + b"\nv2"
-    shutil.rmtree(project / ".rugix")
+    reset_cache(project)
     (project / "payload").write_text("unexpected")
     with pytest.raises(subprocess.CalledProcessError):
         env_project.run([*bake, "--locked"])
     env_project.run(["lock", "update"])
     assert list(json.loads(lock.read_bytes())["entries"]) == ["id/product"]
+
+
+def test_record_inputs(env_project: BakeryBuilder) -> None:
+    """Compare external inputs even when the previous file is still in the store."""
+    project = env_project.project_dir
+    prepare(project)
+    script = project / "rules/package/build"
+    script.write_text(
+        """set -eu
+printf '%s\\n' latest payload >> "$RUGIX_REBUILD_IF_CHANGED"
+version=$(cat "$RUGIX_PROJECT_DIR/latest")
+rugix-build record value version "$version"
+rugix-build record file firmware "$RUGIX_PROJECT_DIR/payload" --request arm64
+rugix-build lock file firmware --request arm64 --output restored -- false
+cat restored > /run/rugix/bakery/work/outputs/binary
+"""
+    )
+    payload = project / "payload"
+    payload.write_bytes(b"\x00\xff")
+    bake = ["bake", "system", "device"]
+    env_project.run([*bake, "--lock"])
+    lock = project / "rugix-bakery.lock"
+    original = lock.read_bytes()
+    entries = json.loads(original)["entries"]
+    assert entries["rule/package/version"]["value"] == "1"
+    firmware = next(v for k, v in entries.items() if "/firmware@" in k)
+    assert firmware["sha256"] == hashlib.sha256(payload.read_bytes()).hexdigest()
+    blob = project / ".rugix/inputs/blobs" / firmware["sha256"]
+    assert blob.stat().st_uid == project.stat().st_uid
+    assert blob.read_bytes() == payload.read_bytes()
+    binary = project / "build/device/binary"
+    assert binary.read_bytes() == payload.read_bytes()
+
+    (project / "latest").write_text("2")
+    with pytest.raises(subprocess.CalledProcessError):
+        env_project.run(bake)
+    (project / "latest").write_text("1")
+    payload.write_bytes(b"\xff\x00")
+    with pytest.raises(subprocess.CalledProcessError):
+        env_project.run([*bake, "--locked"])
+    assert lock.read_bytes() == original
+    env_project.run(["lock", "update", "rule/package/firmware"])
+    env_project.run(bake)
+    assert binary.read_bytes() == payload.read_bytes()
 
 
 @pytest.mark.extended
@@ -146,7 +198,18 @@ def test_reproduce_inputs(
     rule.write_text('secrets = ["key"]\n' + rule.read_text())
     script = rule.parent / "build"
     script.write_text(
-        script.read_text() + "test -s /run/rugix/bakery/work/secrets/key/private\n"
+        script.read_text()
+        + """test -s /run/rugix/bakery/work/secrets/key/private
+printf 'generated\\000data' > report
+chmod 600 report
+rugix-build record file report report
+chmod 755 report
+rugix-build record file executable report
+rugix-build lock file report --output restored -- false
+test "$(stat -c %a restored)" = 644
+builder=$(rugix-build lock resolve builder -- printf 'example builder\\n\\n')
+rugix-build record value builder "$builder"
+"""
     )
     config = project / "rugix-bakery.toml"
     config.write_text(
@@ -166,6 +229,16 @@ def test_reproduce_inputs(
     with tarfile.open(output / "inputs.tar") as archive:
         blob = archive.getmember(f"blobs/{digest}")
         assert blob.size == 2
+        report = manifest["inputs"]["rule/package/report"]
+        assert (
+            report["sha256"] == manifest["inputs"]["rule/package/executable"]["sha256"]
+        )
+        member = archive.getmember(f"blobs/{report['sha256']}")
+        assert member.mode == 0o600
+        recorded = archive.extractfile(member)
+        assert recorded is not None
+        assert recorded.read() == b"generated\x00data"
+        assert manifest["inputs"]["rule/package/builder"]["value"] == "example builder"
         snapshot = archive.extractfile("project.tar")
         assert snapshot is not None
         assert b"signing-key" not in snapshot.read()
@@ -174,7 +247,7 @@ def test_reproduce_inputs(
         manifest["outputs"]["binary"]
         == hashlib.sha256((output / "binary").read_bytes()).hexdigest()
     )
-    shutil.rmtree(project / ".rugix")
+    reset_cache(project)
     config.unlink()
     secrets = project.parent / "secrets"
     secrets.mkdir()
@@ -216,7 +289,7 @@ apt-get update
 apt-get install -y hello
 apt-get remove -y hello
 apt-get clean
-rugix-lock generate product -- cat /proc/sys/kernel/random/uuid > /etc/product-id
+rugix-build lock generate product -- cat /proc/sys/kernel/random/uuid > /etc/product-id
 echo bakery > /etc/hostname
 rm -f /etc/resolv.conf
 """
@@ -269,14 +342,18 @@ def test_lock_repository(env_project: BakeryBuilder) -> None:
         cwd=vendor,
         check=True,
     )
+    # A bundle lets rootful Docker clone the fixture without trusting a host-owned checkout.
+    bundle = project / "vendor.bundle"
+    subprocess.run(["git", "bundle", "create", bundle, "--all"], cwd=vendor, check=True)
     config = project / "rugix-bakery.toml"
     config.write_text(
-        config.read_text().replace('path = "vendor"', 'git = "file:///project/vendor"')
+        config.read_text().replace('path = "vendor"', 'git = "/project/vendor.bundle"')
     )
     bake = ["bake", "system", "device"]
     env_project.run([*bake, "--lock"])
     shutil.rmtree(vendor)
-    shutil.rmtree(project / ".rugix/inputs/repositories")
+    bundle.unlink()
+    reset_cache(project, keep_blobs=True)
     env_project.run([*bake, "--locked"])
 
 
@@ -303,10 +380,10 @@ def test_locked_env(env_project: BakeryBuilder) -> None:
     env_project.run([*bake, "--lock"])
     output = project / "build/device/binary"
     before = output.read_bytes()
-    shutil.rmtree(project / ".rugix/rules")
+    reset_cache(project, keep_blobs=True)
     env_project.run([*bake, "--locked", "--archive-inputs"])
     assert output.read_bytes() == before
-    shutil.rmtree(project / ".rugix")
+    reset_cache(project)
     archive = project / "build/device/inputs.tar"
     (context / "ignored.txt").unlink()
     (context / "included.txt").chmod(0o644)

@@ -22,21 +22,19 @@ const METHODS: &str = "/usr/lib/apt/methods";
 pub fn prepare(store: &Store) -> BakeryResult<()> {
     let dir = store.0.join("tools");
     let bin = store.0.join("bin");
-    fs::create_dir_all(&bin).whatever("unable to create input bin directory")?;
-    if dir.exists() {
-        fs::remove_dir_all(&dir).whatever("unable to reset input helpers")?;
-    }
-    fs::create_dir_all(&dir).whatever("unable to create input helper directory")?;
-    if bin.join("rugix-lock").exists() {
-        fs::remove_file(bin.join("rugix-lock")).whatever("unable to replace input helper")?;
+    for path in [&bin, &dir] {
+        if super::exists(path)? {
+            fs::remove_dir_all(path).whatever("unable to reset input helpers")?;
+        }
+        fs::create_dir_all(path).whatever("unable to create input helper directory")?;
     }
     fs::copy(
         std::env::current_exe().whatever("unable to locate input helper")?,
-        bin.join("rugix-lock"),
+        bin.join("rugix-build"),
     )
     .whatever("unable to install input helper")?;
     for name in ["http", "https"] {
-        symlink("../bin/rugix-lock", dir.join(name)).whatever("unable to install APT helper")?;
+        symlink("../bin/rugix-build", dir.join(name)).whatever("unable to install APT helper")?;
     }
     for name in [
         "copy",
@@ -174,8 +172,7 @@ pub fn run(program: &Path) -> BakeryResult<()> {
                         .ok_or_else(|| whatever!("invalid APT destination"))?;
                     let temp = tempfile::NamedTempFile::new_in(parent)
                         .whatever("unable to stage APT file")?;
-                    let size =
-                        fs::copy(&file, temp.path()).whatever("unable to restore APT file")?;
+                    let size = super::restore(&file, temp.path())?;
                     temp.persist(destination)
                         .whatever("unable to publish APT file")?;
                     size

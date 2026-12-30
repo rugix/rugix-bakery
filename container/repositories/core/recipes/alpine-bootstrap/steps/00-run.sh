@@ -26,7 +26,7 @@ url="https://dl-cdn.alpinelinux.org/alpine/v${RECIPE_PARAM_VERSION}/releases/${A
 if [ -n "${RUGIX_INPUTS:-}" ]; then
     rootfs=$(mktemp)
     trap 'rm -f "$rootfs"' EXIT
-    rugix-lock fetch rootfs --url "$url" --output "$rootfs"
+    rugix-build lock fetch rootfs --url "$url" --output "$rootfs"
     tar -xzvf "$rootfs" -C "$RUGIX_ROOT_DIR"
 else
     wget -O- "$url" | tar -xzvf - -C "$RUGIX_ROOT_DIR"

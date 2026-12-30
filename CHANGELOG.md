@@ -5,6 +5,8 @@
 - Lock the Bakery image, Git repositories, build environments, layer imports,
   APT downloads, and values or files requested by rules and recipes.
   Use `--lock` to start a lockfile and `--locked` to require existing entries.
+- Use `rugix-build lock` to resolve inputs and `rugix-build record` to retain
+  existing values or files and check them against the lockfile.
 - Select a Debian snapshot on the first locked build with `snapshot = "auto"`.
 - Publish `manifest.json` with system builds. Use `--archive-inputs` and an
   updated launcher to retain inputs for `./run-bakery reproduce build/device/inputs.tar`.

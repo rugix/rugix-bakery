@@ -152,7 +152,7 @@ pub(crate) fn customize(
 
     if project.inputs.is_some() && root_dir.join("sbin/apk").exists() {
         tracing::warn!(
-            "APK downloads are not recorded. Use rugix-lock to retain packages for offline builds."
+            "APK downloads are not recorded. Use rugix-build to retain packages for offline builds."
         );
     }
     info!("packing system files");

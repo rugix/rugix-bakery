@@ -32,7 +32,7 @@ has_suite() {
     local status
     local probe=()
     if [ -n "${RUGIX_INPUTS:-}" ]; then
-        probe=(rugix-lock resolve suite --request "$url" --)
+        probe=(rugix-build lock resolve suite --request "$url" --)
     fi
     status=$(
         "${probe[@]}" curl -sSL --retry 5 --connect-timeout 30 --max-time 120 \
@@ -49,7 +49,7 @@ has_suite() {
 }
 
 if [ "${RECIPE_PARAM_SNAPSHOT}" = "auto" ]; then
-    RECIPE_PARAM_SNAPSHOT=$(rugix-lock resolve snapshot --request "${RECIPE_PARAM_SUITE}" -- date -u +%Y%m%dT%H%M%SZ)
+    RECIPE_PARAM_SNAPSHOT=$(rugix-build lock resolve snapshot --request "${RECIPE_PARAM_SUITE}" -- date -u +%Y%m%dT%H%M%SZ)
 fi
 
 if [ -n "${RUGIX_INPUTS:-}" ]; then

@@ -310,7 +310,7 @@ impl Executor {
                     if task.env.is_some() {
                         mounts.push(mount(
                             &std::env::current_exe().whatever("unable to locate input helper")?,
-                            "/usr/local/bin/rugix-lock",
+                            "/usr/local/bin/rugix-build",
                             true,
                         ));
                     }

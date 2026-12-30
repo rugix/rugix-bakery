@@ -53,7 +53,7 @@ fi
 
 download() {
     if [ -n "${RUGIX_INPUTS:-}" ]; then
-        rugix-lock fetch binary --url "$1" --output "$2"
+        rugix-build lock fetch binary --url "$1" --output "$2"
     else
         curl -fSL -o "$2" "$1"
     fi
@@ -128,7 +128,7 @@ else
     if [ -n "${RUGIX_INPUTS:-}" ]; then
         export GITHUB_REPO
         export -f resolve_version
-        VERSION=$(rugix-lock resolve version --request "${RECIPE_PARAM_VERSION}" -- bash -eu -o pipefail -c 'resolve_version "$RECIPE_PARAM_VERSION"')
+        VERSION=$(rugix-build lock resolve version --request "${RECIPE_PARAM_VERSION}" -- bash -eu -o pipefail -c 'resolve_version "$RECIPE_PARAM_VERSION"')
     else
         VERSION=$(resolve_version "${RECIPE_PARAM_VERSION}")
     fi

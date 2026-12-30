@@ -34,7 +34,7 @@ pub fn main() {
         }
         return;
     }
-    if program.ends_with("rugix-lock") {
+    if program.ends_with("rugix-build") {
         if let Err(error) = inputs::helper::run() {
             eprintln!("{error:?}");
             std::process::exit(1);
