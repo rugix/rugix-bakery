@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Enable `[systems.device.components]` for a component inventory and separate
+  factory image and update bundle SBOMs. Declare software in recipes and
+  rules or register it at build time with `rugix-build component add`.
+  See [component declarations](container/repositories/core/rules/components/README.md).
+- Include declared sources in `sources.tar` and support version-specific source
+  exemptions with a recorded reason.
+
 - Collect copyright notices for Debian systems with a `[systems.device.licenses]`
   table. The `core/debian-licenses` rule creates `notices.txt` and `licenses.json`.
   Run `rugix-build save-licenses` in a recipe before stripping documentation.

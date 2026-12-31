@@ -1,6 +1,7 @@
 """Verify release evidence against a miniature system with no network inputs."""
 
 import json
+import tarfile
 from pathlib import Path
 
 from rugix_testkit import BakeryBuilder
@@ -86,3 +87,134 @@ def test_debian_notices(env_project: BakeryBuilder) -> None:
     assert notices.count("Shared text") == 1
     assert "Legacy notice" in notices
     assert "Missing copyright file" in notices
+
+
+def test_component_evidence(env_project: BakeryBuilder) -> None:
+    """Trace declarations through caching, notices, both SBOMs and sources."""
+    project = env_project.project_dir
+    output = setup_debian_device(
+        project,
+        """
+[systems.device.components]
+inputs = [{ rule = { node = "vendor", output = "metadata" } }]
+
+[systems.device.rules.vendor]
+uses = "vendor"
+
+[systems.device.licenses]
+[systems.device.sources]
+exemptions.debian = { app = "fixture", copy = "fixture", legacy = "fixture", changed = "fixture" }
+reviewed = [{kind = "declared", name = "firmware", version = "2", reason = "vendor binary"}]
+""",
+    )
+    rule = project / "rules/vendor"
+    rule.mkdir(parents=True)
+    (rule / "rule.toml").write_text(
+        """description = "Firmware"
+[execution]
+type = "run"
+command = ["true"]
+outputs.metadata = { kind = "directory", path = "components" }
+[[execution.components]]
+name = "firmware"
+version = "2"
+distribution = "image"
+notice = "Redistribution permitted"
+"""
+    )
+    recipe = project / "recipes/base"
+    (recipe / "source").write_text("exact source")
+    (recipe / "component.json").write_text(
+        json.dumps(
+            {
+                "name": "custom",
+                "version": "1",
+                "sources": ["source"],
+                "notices": ["notice"],
+                "sbom": "upstream.json",
+            }
+        )
+    )
+    (recipe / "upstream.json").write_text(
+        '{"spdxVersion":"SPDX-2.3","packages":[{"name":"embedded","versionInfo":"3"}]}'
+    )
+    with (recipe / "steps/00-run.sh").open("a") as script:
+        script.write(
+            """rugix-build component add --from "$RECIPE_DIR/component.json"
+rugix-build component add app --package app --version 1.0 --license MIT
+"""
+        )
+    for _ in range(2):
+        env_project.run(["bake", "system", "device"])
+        inventory = json.loads((output / "components.json").read_bytes())
+        names = [e["component"]["name"] for e in inventory["components"]]
+        assert names.count("app") == 1
+        assert {"firmware", "embedded", "custom"} <= set(names)
+        for fmt, key in [("cdx", "components"), ("spdx", "packages")]:
+            for artifact in ("sbom", "bundle"):
+                sbom = json.loads((output / f"{artifact}.{fmt}.json").read_bytes())
+                packages = {p["name"] for p in sbom[key]}
+                assert ("firmware" in packages) == (artifact == "sbom")
+                assert {"custom", "app", "embedded"} <= packages
+        assert "Redistribution permitted" in (output / "notices.txt").read_text()
+        with tarfile.open(output / "sources.tar") as archive:
+            source = archive.extractfile("./declared/custom/1/source")
+            assert source and source.read() == b"exact source"
+            manifest = archive.extractfile("./manifest.json")
+            assert manifest and b"vendor binary" in manifest.read()
+
+
+def test_retained_component_source(env_project: BakeryBuilder) -> None:
+    """Archive the originally locked bytes on a frozen rebuild."""
+    project = env_project.project_dir
+    output = setup_debian_device(
+        project,
+        """
+[systems.device.components]
+[systems.device.sources]
+exemptions.debian = { app = "fixture", copy = "fixture", legacy = "fixture", changed = "fixture" }
+""",
+    )
+    with (project / "recipes/base/steps/00-run.sh").open("a") as script:
+        script.write(
+            """rugix-build lock file src --output /tmp/source -- cat "$RUGIX_PROJECT_DIR/payload"
+rugix-build component add local --version 1 --source-input src
+"""
+        )
+    for option in ("--lock", "--frozen"):
+        (project / "payload").write_text(option)
+        env_project.run(["bake", "system", "device", option])
+        with tarfile.open(output / "sources.tar") as archive:
+            source = archive.extractfile("./declared/local/1/src")
+            assert source and source.read() == b"--lock"
+
+
+def test_ctrl_registration(env_project: BakeryBuilder) -> None:
+    """Resolve a series and register the tarball without contacting GitHub."""
+    project = env_project.project_dir
+    output = setup_debian_device(project, "[systems.device.components]\n")
+    with (project / "recipes/base/steps/00-run.sh").open("a") as script:
+        script.write(
+            """mkdir -p usr/bin
+cat >/tmp/curl <<'SH'
+#!/bin/sh
+if [ "$2" = "-o" ]; then
+    echo test >/tmp/rugix-ctrl
+    tar -C /tmp -cf "$3" rugix-ctrl
+else
+    echo '[{"tag_name":"v1.2.3","draft":false,"published_at":"2026-01-01"}]'
+fi
+SH
+chmod +x /tmp/curl
+PATH="/tmp:$PATH" RECIPE_PARAM_VERSION=v1 RECIPE_PARAM_USE_MUSL=true \\
+    bash /usr/share/rugix/repositories/core/recipes/rugix-ctrl/steps/00-run.sh
+"""
+        )
+    env_project.run(["bake", "system", "device"])
+    inventory = json.loads((output / "components.json").read_bytes())
+    components = {
+        e["component"]["name"]: e["component"] for e in inventory["components"]
+    }
+    ctrl = components["rugix-ctrl"]
+    assert ctrl["version"] == "1.2.3"
+    assert ctrl["source-url"].endswith("/archive/refs/tags/v1.2.3.tar.gz")
