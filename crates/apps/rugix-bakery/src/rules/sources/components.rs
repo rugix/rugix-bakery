@@ -20,6 +20,8 @@ const UBOOT_ENV: &str = "envs/u-boot";
 #[derive(Clone, Copy)]
 pub enum Component {
     Grub,
+    SystemdBoot,
+    EfiStub,
     UBoot,
     /// Firmware and device trees from Raspberry Pi's firmware repository.
     RaspberryPiFirmware,
@@ -29,10 +31,16 @@ impl FromStr for Component {
     type Err = Report<BakeryError>;
 
     fn from_str(name: &str) -> BakeryResult<Self> {
-        [Self::Grub, Self::UBoot, Self::RaspberryPiFirmware]
-            .into_iter()
-            .find(|component| component.name() == name)
-            .ok_or_else(|| whatever!("unknown component {name:?}"))
+        [
+            Self::Grub,
+            Self::SystemdBoot,
+            Self::EfiStub,
+            Self::UBoot,
+            Self::RaspberryPiFirmware,
+        ]
+        .into_iter()
+        .find(|component| component.name() == name)
+        .ok_or_else(|| whatever!("unknown component {name:?}"))
     }
 }
 
@@ -40,6 +48,8 @@ impl Component {
     pub fn name(self) -> &'static str {
         match self {
             Self::Grub => "grub",
+            Self::SystemdBoot => "systemd-boot",
+            Self::EfiStub => "efi-stub",
             Self::UBoot => "u-boot",
             Self::RaspberryPiFirmware => "raspberrypi-firmware",
         }
@@ -48,6 +58,12 @@ impl Component {
     pub fn id(self) -> BakeryResult<SourceId> {
         let version = match self {
             Self::Grub => grub_version()?,
+            Self::SystemdBoot | Self::EfiStub => {
+                fs::read_to_string("/usr/lib/systemd/boot/efi/version")
+                    .whatever("unable to read EFI version")?
+                    .trim()
+                    .to_owned()
+            }
             Self::UBoot => uboot_release()?.0,
             Self::RaspberryPiFirmware => "stable".to_owned(),
         };
@@ -67,6 +83,11 @@ impl Component {
                 name: "grub2".into(),
                 version: grub_version()?.into(),
             })),
+            Self::SystemdBoot | Self::EfiStub => Some(Origin::Package(SourceId::new(
+                SourceKind::Debian,
+                "systemd",
+                self.id()?.version,
+            ))),
             Self::UBoot => Some(Origin::File(uboot_release()?.1)),
             Self::RaspberryPiFirmware => None,
         })
@@ -77,7 +98,7 @@ impl Component {
         let sources: &[&str] = match self {
             Self::Grub => &["rules/grub-efi"],
             Self::UBoot => &["rules/rpi-u-boot", UBOOT_ENV],
-            Self::RaspberryPiFirmware => &[],
+            Self::SystemdBoot | Self::EfiStub | Self::RaspberryPiFirmware => &[],
         };
         let mut pending = Vec::new();
         for source in sources {

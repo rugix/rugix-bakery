@@ -59,8 +59,22 @@ download() {
     fi
 }
 
+register_ctrl() {
+    local version="$1" source="$2"
+    shift 2
+    rugix-build component add rugix-ctrl \
+        --version "$version" --architecture "$RUGIX_ARCH" \
+        --license "MIT OR Apache-2.0" --homepage https://rugix.org \
+        --source-url "https://github.com/$GITHUB_REPO/archive/$source.tar.gz" \
+        --file /usr/bin/rugix-ctrl "$@"
+}
+
 install_from_container() {
-    cp "/usr/share/rugix/binaries/${TARGET}/rugix-ctrl" "${RUGIX_ROOT_DIR}/usr/bin"
+    local dir="/usr/share/rugix/binaries/$TARGET" version revision
+    cp "$dir/rugix-ctrl" "$RUGIX_ROOT_DIR/usr/bin"
+    version=$(cat "$dir/rugix-ctrl.version")
+    revision=$(cat "$dir/rugix-ctrl.revision")
+    register_ctrl "${version#v}" "$revision" --notice "$dir/LICENSE-MIT" --notice "$dir/LICENSE-APACHE"
 }
 
 install_from_tar() {
@@ -72,6 +86,7 @@ install_from_tar() {
     download "${url}" "${tmpdir}/binaries.tar"
     tar -xf "${tmpdir}/binaries.tar" -C "${tmpdir}"
     cp "${tmpdir}/rugix-ctrl" "${RUGIX_ROOT_DIR}/usr/bin"
+    register_ctrl "${version#v}" "refs/tags/$version"
     rm -rf "${tmpdir}"
 }
 
@@ -97,6 +112,7 @@ install_from_deb() {
     local ctrl_deb="rugix-ctrl-${LIBC}_${deb_version}_${deb_arch}.deb"
     echo "Downloading ${base_url}/${ctrl_deb}..."
     download "${base_url}/${ctrl_deb}" "${RUGIX_ROOT_DIR}/tmp/${ctrl_deb}"
+    register_ctrl "$deb_version" "refs/tags/$version" --package "rugix-ctrl-$LIBC"
 }
 
 resolve_version() {

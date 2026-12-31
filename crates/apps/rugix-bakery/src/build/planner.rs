@@ -390,7 +390,32 @@ impl Planner {
             bail!("system rule name target is reserved for the predefined pipeline");
         }
         scope.inputs = inputs;
+        let mut pipeline = pipeline;
         scope.completed.insert("target".into(), pipeline.clone());
+        if config.components.is_some() || config.licenses.is_some() || config.sources.is_some() {
+            let mut records =
+                BTreeMap::from([(PathBuf::from("layer"), scope.inputs["evidence"].clone())]);
+            for (index, source) in config
+                .components
+                .iter()
+                .flat_map(|cfg| cfg.inputs.iter().flatten())
+                .enumerate()
+            {
+                let artifact = self.artifact(&mut scope, source, false)?;
+                if artifact.kind != ArtifactKind::Directory {
+                    bail!("component input must be a directory");
+                }
+                records.insert(PathBuf::from(format!("rule-{index}")), artifact);
+            }
+            crate::oven::pipeline::plan_evidence(
+                self,
+                &scope.inputs,
+                config,
+                records,
+                &mut pipeline,
+            )?;
+            scope.completed.insert("target".into(), pipeline.clone());
+        }
         let mut outputs = BTreeMap::new();
         for (name, artifact) in pipeline {
             let filename = match name.as_str() {

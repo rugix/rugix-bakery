@@ -29,3 +29,11 @@ case "${RECIPE_PARAM_MODEL}" in
         exit 1
         ;;
 esac
+
+for file in pieeprom.upd vl805.bin recovery.bin; do
+    if [ -f "$CONFIG_DIR/$file" ]; then
+        digest=$(sha256sum "$CONFIG_DIR/$file")
+        rugix-build component add "rpi-$file" --image-only \
+            --version "${digest%% *}" --file "/config/$file"
+    fi
+done

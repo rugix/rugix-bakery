@@ -24,6 +24,9 @@ for target in "${targets[@]}"; do
     out_dir="build/binaries/${target}"
     rm -rf "${out_dir}"
     mkdir -p "${out_dir}"
+    git -C repos/rugix rev-parse HEAD > "${out_dir}/rugix-ctrl.revision"
+    git -C repos/rugix describe --tags --always > "${out_dir}/rugix-ctrl.version"
+    cp repos/rugix/LICENSE-{MIT,APACHE} "${out_dir}/"
     src_dir="${CARGO_TARGET_DIR:-target}/${target}/release"
     for bin in "${binaries[@]}"; do
         cp "${src_dir}/${bin}" "${out_dir}/${bin}"

@@ -1,7 +1,8 @@
 ## Collect Notices
 
-This rule collects the notices of installed Debian packages. Check files copied
-by recipes, firmware and bootloaders supplied outside dpkg separately.
+This rule collects Debian copyright files and the notices supplied with
+component declarations. Review missing notices for firmware, bootloaders
+and any files copied outside the package manager.
 
 Add the following table to `rugix-bakery.toml` to collect copyright notices for
 a Debian system named `device`.

@@ -18,6 +18,7 @@ mod bundles;
 mod disk;
 mod filesystems;
 mod integrity;
+mod inventory;
 mod layout;
 pub mod licenses;
 mod sbom;
@@ -59,7 +60,7 @@ pub fn execute(name: &str) -> BakeryResult<()> {
         "initialize-boot" => standard::initialize_boot(),
         "prepare-boot" => standard::prepare_boot(),
         "assemble-disk" => standard::assemble_disk(),
-        "sbom" => sbom::execute(),
+        "sbom" | "components" => sbom::execute(name == "components"),
         "debian-licenses" => licenses::execute(),
         "debian-sources" => sources::execute(),
         "archive-tree" => standard::archive_tree(),

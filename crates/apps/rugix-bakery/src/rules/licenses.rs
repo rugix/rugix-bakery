@@ -21,7 +21,36 @@ pub fn execute() -> BakeryResult<()> {
     let inputs = Path::new("/run/rugix/bakery/work/inputs");
     let outputs = Path::new("/run/rugix/bakery/work/outputs");
     let config = crate::config::load_config_or_json(&inputs.join("config"))?;
-    let report = collect_report(&inputs.join("rootfs"), &inputs.join("evidence"), &config)?;
+    let mut report = collect_report(&inputs.join("rootfs"), &inputs.join("evidence"), &config)?;
+    for entry in super::inventory::collect(inputs)?.components {
+        let c = entry.component;
+        let arch = c.architecture.unwrap_or_else(|| "unknown".into());
+        let existing = report
+            .packages
+            .iter_mut()
+            .find(|p| p.name == c.name && p.version == c.version && p.architecture == arch);
+        if let Some(package) = existing {
+            if package.conclusion.is_none() {
+                package.conclusion = c.license;
+            }
+            if let Some(text) = c.notice {
+                package.notice = Some(match package.notice.take() {
+                    Some(original) => format!("{original}\n\n{text}").into(),
+                    None => text,
+                });
+            }
+        } else {
+            report.packages.push(PackageLicense {
+                name: c.name,
+                version: c.version,
+                architecture: arch,
+                notice: c.notice,
+                conclusion: c.license,
+                paragraphs: Default::default(),
+                missing: Default::default(),
+            });
+        }
+    }
     write_report(&outputs.join("licenses.json"), &report)?;
     fs::write(outputs.join("notices.txt"), render_notices(&report))
         .whatever("unable to write notices")

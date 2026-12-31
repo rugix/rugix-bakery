@@ -25,44 +25,71 @@ use super::parameters;
 
 mod components;
 pub(crate) mod control;
+mod declared;
 mod download;
 pub(crate) mod packages;
 
-/// Execute the `debian-sources` rule.
-pub fn execute() -> BakeryResult<()> {
+pub fn boot_components() -> BakeryResult<BTreeMap<SourceId, Component>> {
     #[derive(Deserialize)]
     #[serde(rename_all = "kebab-case")]
     struct Parameters {
         bakery_components: String,
     }
     let p: Parameters = parameters()?;
-    let rootfs = Path::new("/run/rugix/bakery/work/inputs/rootfs");
-    let config: SourcesConfig =
-        crate::config::load_config_or_json(Path::new("/run/rugix/bakery/work/inputs/config"))?;
-    let components = p
-        .bakery_components
+    p.bakery_components
         .split_whitespace()
         .map(|name| {
             let component: Component = name.parse()?;
             Ok((component.id()?, component))
         })
-        .collect::<BakeryResult<BTreeMap<_, _>>>()?;
+        .collect::<BakeryResult<BTreeMap<_, _>>>()
+}
 
+/// Execute the `debian-sources` rule.
+pub fn execute() -> BakeryResult<()> {
+    let rootfs = Path::new("/run/rugix/bakery/work/inputs/rootfs");
+    let config: SourcesConfig =
+        crate::config::load_config_or_json(Path::new("/run/rugix/bakery/work/inputs/config"))?;
+    let components = boot_components()?;
+    let records = Path::new("/run/rugix/bakery/work/inputs/records");
+    let declarations = declared::sources(records)?;
     let installed = packages::installed(rootfs)?;
     let mut required: BTreeSet<SourceId> = installed
         .iter()
         .flat_map(|package| package.sources.iter().cloned())
         .chain(components.keys().cloned())
+        .chain(declarations.keys().cloned())
         .collect();
     let mut contents = BTreeMap::new();
+    for reviewed in config.reviewed.into_iter().flatten() {
+        let id = SourceId::new(reviewed.kind, reviewed.name, reviewed.version);
+        if reviewed.reason.trim().is_empty() {
+            bail!("missing reason for exemption {id:?}");
+        }
+        if required.remove(&id) {
+            contents.insert(
+                id,
+                SourceContent::Exempt(ExemptSource {
+                    reason: reviewed.reason,
+                    versioned: Some(true),
+                }),
+            );
+        } else {
+            warn!("exemption does not match a required source: {id:?}");
+        }
+    }
     let exemptions = config.exemptions.into_iter().flat_map(|exemptions| {
         [
             (SourceKind::Debian, exemptions.debian),
             (SourceKind::Bakery, exemptions.bakery),
+            (SourceKind::Declared, exemptions.declared),
         ]
     });
     for (kind, reasons) in exemptions {
         for (name, reason) in reasons.into_iter().flatten() {
+            if reason.trim().is_empty() {
+                bail!("missing reason for exemption {name}");
+            }
             let exempt: Vec<_> = required
                 .extract_if(.., |id| id.kind == kind && id.name == name)
                 .collect();
@@ -71,11 +98,20 @@ pub fn execute() -> BakeryResult<()> {
             }
             for id in exempt {
                 let reason = reason.clone();
-                contents.insert(id, SourceContent::Exempt(ExemptSource { reason }));
+                contents.insert(
+                    id,
+                    SourceContent::Exempt(ExemptSource {
+                        reason,
+                        versioned: None,
+                    }),
+                );
             }
         }
     }
 
+    let declared: Vec<_> = required
+        .extract_if(.., |id| id.kind == SourceKind::Declared)
+        .collect();
     let origins = required
         .iter()
         .map(|id| {
@@ -159,6 +195,14 @@ pub fn execute() -> BakeryResult<()> {
         );
     }
 
+    for id in declared {
+        let files = declared::include(&tree, &id, &declarations[&id], &downloader)?;
+        contents.insert(
+            id,
+            SourceContent::Included(IncludedSource::new(files.into())),
+        );
+    }
+
     let manifest = SourceManifest {
         packages: installed.into(),
         sources: contents
@@ -234,6 +278,7 @@ fn source_directory(id: &SourceId) -> String {
     let kind = match id.kind {
         SourceKind::Debian => "debian",
         SourceKind::Bakery => "bakery",
+        SourceKind::Declared => "declared",
     };
     format!("{kind}/{}/{}", id.name, id.version.replace(':', "%3a"))
 }

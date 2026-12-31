@@ -15,7 +15,6 @@ use crate::build::{Artifact, ArtifactLocation, Plan, Planner};
 use crate::config::images::{Filesystem, ImageLayout};
 use crate::config::recipes::ParameterValue;
 use crate::config::rules::ArtifactKind;
-use crate::config::sources::SourcesConfig;
 use crate::config::systems::{Architecture, GrubSource, SystemConfig, Target};
 use crate::project::repositories::ProjectRepositories;
 use crate::BakeryResult;
@@ -48,31 +47,82 @@ pub fn plan(
     })
 }
 
-/// Archive the sources of a system, including boot components that its target adds.
-pub fn plan_sources(
+/// Keep evidence outputs independently selectable, including on custom systems.
+pub fn plan_evidence(
     planner: &mut Planner,
     inputs: &BTreeMap<Str, Artifact>,
     config: &SystemConfig,
-    sources: &SourcesConfig,
-) -> BakeryResult<Artifact> {
-    let components = match config.target {
-        // The dpkg database of the root filesystem covers its own GRUB.
+    records: BTreeMap<PathBuf, Artifact>,
+    pipeline: &mut BTreeMap<Str, Artifact>,
+) -> BakeryResult<()> {
+    let records = directory(records);
+    let common = BTreeMap::from([
+        ("rootfs".into(), inputs["rootfs"].clone()),
+        ("records".into(), records),
+    ]);
+    let parameters = BTreeMap::from([(
+        "bakery-components".into(),
+        ParameterValue::String(boot_components(config).into()),
+    )]);
+    if let Some(licenses) = &config.licenses {
+        let mut bindings = common.clone();
+        bindings.insert("config".into(), Artifact::json(licenses)?);
+        bindings.insert("evidence".into(), inputs["evidence"].clone());
+        let reports = planner.core_rule("debian-licenses", bindings, parameters.clone())?;
+        pipeline.insert("licenses.json".into(), reports["licenses"].clone());
+        pipeline.insert("notices.txt".into(), reports["notices"].clone());
+    }
+    if let Some(sources) = &config.sources {
+        let mut bindings = common.clone();
+        bindings.insert("config".into(), Artifact::json(sources)?);
+        let reports = planner.core_rule("debian-sources", bindings, parameters.clone())?;
+        pipeline.insert("sources.tar".into(), reports["archive"].clone());
+    }
+    if config.components.is_some() {
+        let mut bindings = common;
+        bindings.insert("context".into(), inputs["context"].clone());
+        let reports = planner.core_rule("components", bindings, parameters)?;
+        for (key, name) in [
+            ("inventory", "components.json"),
+            ("spdx", "sbom.spdx.json"),
+            ("cyclonedx", "sbom.cdx.json"),
+            ("bundle-spdx", "bundle.spdx.json"),
+            ("bundle-cyclonedx", "bundle.cdx.json"),
+        ] {
+            pipeline.insert(name.into(), reports[key].clone());
+        }
+    }
+    Ok(())
+}
+
+fn boot_components(config: &SystemConfig) -> String {
+    use crate::config::rules::{ParameterBinding, RuleReference};
+    let mut components = match config.target {
         Some(Target::GenericGrubEfi) if grub_source(config) == GrubSource::Bakery => "grub",
         Some(Target::RpiUboot) => "u-boot raspberrypi-firmware",
         _ => "",
-    };
-    let outputs = planner.core_rule(
-        "debian-sources",
-        BTreeMap::from([
-            ("rootfs".into(), inputs["rootfs"].clone()),
-            ("config".into(), Artifact::json(sources)?),
-        ]),
-        BTreeMap::from([(
-            "bakery-components".into(),
-            ParameterValue::String(components.into()),
-        )]),
-    )?;
-    Ok(outputs["archive"].clone())
+    }
+    .to_owned();
+    for rule in config.rules.iter().flat_map(|rules| rules.values()) {
+        let RuleReference::Rule(name) = &rule.uses else {
+            continue;
+        };
+        let (parameter, added) = match name.as_str() {
+            "core/image-efi-verified" | "core/image-debian-efi-verified" => {
+                ("boot-efi-source", "systemd-boot efi-stub")
+            }
+            "core/efi-stub" => ("source", "efi-stub"),
+            "core/systemd-boot" => ("source", "systemd-boot"),
+            "core/grub-efi" => ("source", "grub"),
+            _ => continue,
+        };
+        if !matches!(rule.parameters.as_ref().and_then(|params|params.get(parameter)),Some(ParameterBinding::Value(ParameterValue::String(value))) if value=="rootfs")
+        {
+            components.push(' ');
+            components.push_str(added);
+        }
+    }
+    components
 }
 
 impl Pipeline {

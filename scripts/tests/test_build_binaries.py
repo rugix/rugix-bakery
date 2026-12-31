@@ -24,6 +24,10 @@ class BuildBinariesTests(unittest.TestCase):
         self.root = Path(self.temporary.name)
         (self.root / "scripts").mkdir()
         shutil.copy2(BUILD_SCRIPT, self.root / "scripts/build-binaries.sh")
+        rugix = self.root / "repos/rugix"
+        rugix.mkdir(parents=True)
+        for license in ("LICENSE-MIT", "LICENSE-APACHE"):
+            (rugix / license).write_text(license)
         self.bin = self.root / "bin"
         self.bin.mkdir()
         cargo = self.bin / "cargo"
@@ -81,7 +85,14 @@ else:
                 member.name.removeprefix("./") for member in contents if member.isfile()
             }
             self.assertEqual(
-                files, set(BINARIES + [name + ".cdx.json" for name in BINARIES])
+                files,
+                set(BINARIES + [name + ".cdx.json" for name in BINARIES])
+                | {
+                    "rugix-ctrl.version",
+                    "rugix-ctrl.revision",
+                    "LICENSE-MIT",
+                    "LICENSE-APACHE",
+                },
             )
         for name in BINARIES:
             self.assertEqual((archive.parent / target / name).read_text(), target)

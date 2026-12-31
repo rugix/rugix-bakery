@@ -1,0 +1,45 @@
+description = "Combine component records with a filesystem scan and produce SPDX and CycloneDX software inventories."
+category = "Image Assembly"
+
+[inputs.rootfs]
+kind = "directory"
+description = "Root filesystem tree to scan."
+
+[inputs.context]
+kind = "file"
+description = "Rugix Bakery build context containing system and release identity."
+
+[inputs.records]
+kind = "directory"
+description = "Component declarations from layers and rules."
+default = { tree = {} }
+
+[parameters.bakery-components]
+default = ""
+description = "Space-separated boot components supplied by Bakery."
+
+[execution]
+type = "run"
+command = ["rugix-bakery", "internal", "exec-rule", "components"]
+
+[execution.outputs.spdx]
+kind = "file"
+path = "sbom.spdx.json"
+description = "SPDX software inventory."
+
+[execution.outputs.cyclonedx]
+kind = "file"
+path = "sbom.cdx.json"
+description = "CycloneDX software inventory."
+
+[execution.outputs.inventory]
+kind = "file"
+path = "components.json"
+
+[execution.outputs.bundle-spdx]
+kind = "file"
+path = "bundle.spdx.json"
+
+[execution.outputs.bundle-cyclonedx]
+kind = "file"
+path = "bundle.cdx.json"
