@@ -30,7 +30,7 @@ pub const EVIDENCE: [&str; 9] = [
     "bundle.cdx.json",
 ];
 
-fn write(path: &Path, value: &impl Serialize) -> BakeryResult<()> {
+fn write_json(path: &Path, value: &impl Serialize) -> BakeryResult<()> {
     let file = File::create(path).whatever_with(|_| format!("unable to create {path:?}"))?;
     let mut writer = BufWriter::new(file);
     serde_json::to_writer_pretty(&mut writer, value).whatever("unable to write evidence")?;
@@ -42,7 +42,7 @@ pub fn report() -> BakeryResult<()> {
     let outputs = Path::new("/run/rugix/bakery/work/outputs");
     let policy: ComplianceConfig = crate::config::load_json(&inputs.join("policy"))?;
     let report = assess::assess(&inputs.join("evidence"), policy)?;
-    write(&outputs.join("compliance.json"), &report)?;
+    write_json(&outputs.join("compliance.json"), &report)?;
     fs::write(outputs.join("compliance.html"), html::render(&report))
         .whatever("unable to write compliance report")
 }
@@ -116,7 +116,7 @@ pub fn check_release(dir: &Path) -> BakeryResult<()> {
     Ok(())
 }
 
-fn sources(path: &Path) -> BakeryResult<SourceManifest> {
+fn verify_source_archive(path: &Path) -> BakeryResult<SourceManifest> {
     let mut archive = tar::Archive::new(File::open(path).whatever("unable to open sources.tar")?);
     let mut manifest: Option<SourceManifest> = None;
     let mut files = BTreeMap::new();

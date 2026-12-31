@@ -32,7 +32,14 @@ record Review {
 record FileInventory {
     version: u32,
     files: [FileRecord],
-    missing: [string],
+    missing: [MissingFile],
+}
+
+record MissingFile {
+    path: string,
+    tree: string,
+    owners: [string],
+    expected_md5: [string],
 }
 
 record FileRecord {
@@ -45,6 +52,7 @@ record FileRecord {
     owners: [string],
     /// Present if the package supplies an MD5 checksum.
     modified?: bool,
+    expected_md5: [string],
 }
 
 record ComplianceReport {

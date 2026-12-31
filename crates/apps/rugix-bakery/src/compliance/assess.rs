@@ -49,7 +49,7 @@ pub fn assess(dir: &Path, policy: ComplianceConfig) -> BakeryResult<ComplianceRe
     if inventory.version != 1 || licenses.version != 1 || files.version != 1 {
         bail!("unsupported release evidence version");
     }
-    let sources = super::sources(&dir.join("sources.tar"))?;
+    let sources = super::verify_source_archive(&dir.join("sources.tar"))?;
     let mut findings = Findings {
         policy: &policy,
         items: Vec::new(),
@@ -312,6 +312,15 @@ fn check_sboms(findings: &mut Findings, inventory: &Inventory, dir: &Path) -> Ba
         for format in ["cdx", "spdx"] {
             let filename = format!("{prefix}.{format}.json");
             let mut packages = import::read(&dir.join(&filename))?;
+            let mut seen = BTreeSet::new();
+            packages.retain(|p| {
+                seen.insert((
+                    p.name.clone(),
+                    p.version.clone(),
+                    p.purl.clone(),
+                    p.architecture.clone(),
+                ))
+            });
             for entry in &inventory.components {
                 let c = &entry.component;
                 if c.distribution == Some(excluded) {
@@ -326,7 +335,9 @@ fn check_sboms(findings: &mut Findings, inventory: &Inventory, dir: &Path) -> Ba
                         purl: package.purl.as_deref(),
                         debian: false,
                     };
-                    expected.matches(id) && (expected.purl.is_none() || expected.purl == id.purl)
+                    expected.matches(id)
+                        && expected.architecture == id.architecture
+                        && expected.purl == id.purl
                 });
                 if let Some((index, _)) = matching.next().filter(|_| matching.next().is_none()) {
                     packages.swap_remove(index);
@@ -353,30 +364,34 @@ fn check_files(
     files: &FileInventory,
     inventory: &Inventory,
 ) -> BakeryResult<()> {
-    for path in &files.missing {
-        let owners: Vec<_> = inventory
-            .components
+    let mut identities = BTreeMap::<&Str, Vec<_>>::new();
+    for entry in &inventory.components {
+        let c = &entry.component;
+        identities
+            .entry(&c.name)
+            .or_default()
+            .push((&c.version, &c.architecture, &c.purl));
+    }
+    let owners_for = |names: &[Str]| {
+        names
             .iter()
-            .filter(|entry| {
-                entry
-                    .component
-                    .files
-                    .as_ref()
-                    .is_some_and(|paths| paths.contains(path))
-            })
-            .collect();
-        findings.add(
-            "missing-file",
-            path,
-            "",
-            "Declared path absent from release",
-            &owners,
-        )?;
+            .filter_map(|name| identities.get(name))
+            .collect::<Vec<_>>()
+    };
+    for file in &files.missing {
+        let owners = owners_for(&file.owners);
+        let detail = format!(
+            "Missing from {}. Claimed by {}",
+            file.tree,
+            file.owners.join(", ")
+        );
+        findings.add("missing-file", &file.path, "", &detail, &(file, owners))?;
     }
     for file in &files.files {
         let path = file.path.as_str();
         let version = file.sha256.as_deref().unwrap_or("");
         let owners = file.owners.join(", ");
+        let evidence = (file, owners_for(&file.owners));
         if file.owners.is_empty() {
             if file.tree != "rootfs" || path.contains("/firmware/") || path.starts_with("/boot/") {
                 findings.add(
@@ -384,7 +399,7 @@ fn check_files(
                     path,
                     version,
                     "No owner for boot or firmware file",
-                    file,
+                    &evidence,
                 )?;
             } else if file.target.is_none()
                 && (file.mode & 0o111 != 0 || path.ends_with(".so") || path.contains(".so."))
@@ -394,22 +409,22 @@ fn check_files(
                     path,
                     version,
                     "No owner for executable or library",
-                    file,
+                    &evidence,
                 )?;
             }
         }
         if file.owners.len() > 1 {
-            findings.add("multiple-owners", path, version, &owners, file)?;
+            findings.add("multiple-owners", path, version, &owners, &evidence)?;
         }
         if file.modified == Some(true) {
-            findings.add("modified-file", path, version, &owners, file)?;
+            findings.add("modified-file", path, version, &owners, &evidence)?;
         } else if file.modified.is_none() && file.target.is_none() && !file.owners.is_empty() {
             findings.add(
                 "unverified-file",
                 path,
                 version,
                 "No independent package checksum",
-                file,
+                &evidence,
             )?;
         }
     }
@@ -437,12 +452,23 @@ mod tests {
                 Default::default(),
             ));
         }
+        let mut custom = Component::new("custom", "1");
+        custom.architecture = Some("armhf".into());
+        inventory.components.push(Entry::new(
+            custom,
+            "recipe",
+            Default::default(),
+            Default::default(),
+        ));
         for prefix in ["sbom", "bundle"] {
             fs::write(dir.path().join(format!("{prefix}.cdx.json")),r#"{"bomFormat":"CycloneDX","components":[
                 {"type":"library","name":"lib","version":"1","purl":"pkg:deb/debian/lib@1?arch=amd64"},
+                {"type":"library","name":"lib","version":"1","purl":"pkg:deb/debian/lib@1?arch=amd64"},
+                {"type":"library","name":"custom","version":"1","properties":[{"name":"rugix:architecture","value":"armhf"}]},
                 {"type":"library","name":"other","version":"1"}]}"#).unwrap();
             fs::write(dir.path().join(format!("{prefix}.spdx.json")),r#"{"spdxVersion":"SPDX-2.3","packages":[
                 {"name":"lib","versionInfo":"1","externalRefs":[{"referenceType":"purl","referenceLocator":"pkg:deb/debian/lib@1?arch=amd64"}]},
+                {"name":"custom","versionInfo":"1","externalRefs":[{"referenceType":"rugix-architecture","referenceLocator":"armhf"}]},
                 {"name":"other","versionInfo":"1"}]}"#).unwrap();
         }
         let policy = ComplianceConfig::default();

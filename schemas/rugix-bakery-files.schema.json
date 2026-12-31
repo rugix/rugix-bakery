@@ -18,7 +18,7 @@
     "missing": {
       "type": "array",
       "items": {
-        "type": "string"
+        "$ref": "#/$defs/rugix_bakery.compliance.MissingFile"
       }
     }
   },
@@ -67,6 +67,12 @@
         },
         "modified": {
           "type": "boolean"
+        },
+        "expectedMd5": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "required": [
@@ -74,7 +80,38 @@
         "tree",
         "mode",
         "size",
-        "owners"
+        "owners",
+        "expectedMd5"
+      ],
+      "unevaluatedProperties": false
+    },
+    "rugix_bakery.compliance.MissingFile": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "tree": {
+          "type": "string"
+        },
+        "owners": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "expectedMd5": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "path",
+        "tree",
+        "owners",
+        "expectedMd5"
       ],
       "unevaluatedProperties": false
     }

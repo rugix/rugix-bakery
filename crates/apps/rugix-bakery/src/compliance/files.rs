@@ -11,7 +11,7 @@ use reportify::{whatever, ResultExt};
 use sha2::{Digest, Sha256};
 use sidex::types::Str;
 
-use crate::config::compliance::{FileInventory, FileRecord};
+use crate::config::compliance::{FileInventory, FileRecord, MissingFile};
 use crate::config::components::Inventory;
 use crate::rules::sources::packages;
 use crate::BakeryResult;
@@ -30,7 +30,7 @@ pub fn execute() -> BakeryResult<()> {
     for tree in ["rootfs", "boot", "config"] {
         let root = inputs.join(tree);
         let mut claims = if tree == "rootfs" {
-            debian(&root)?
+            read_dpkg_file_claims(&root)?
         } else {
             BTreeMap::new()
         };
@@ -55,7 +55,12 @@ pub fn execute() -> BakeryResult<()> {
         walk(&root, tree, &mut claims, &mut result)?;
         for (path, claim) in claims {
             if claim.declared || !claim.checksums.is_empty() {
-                result.missing.push(display_path(tree, &path).into());
+                result.missing.push(MissingFile {
+                    path: display_path(tree, &path).into(),
+                    tree: tree.into(),
+                    owners: claim.owners.into_iter().collect(),
+                    expected_md5: claim.checksums.into_iter().map(Into::into).collect(),
+                });
             }
         }
     }
@@ -63,7 +68,7 @@ pub fn execute() -> BakeryResult<()> {
     inventory
         .files
         .sort_by(|a, b| (&a.path, &a.tree).cmp(&(&b.path, &b.tree)));
-    super::write(
+    super::write_json(
         Path::new("/run/rugix/bakery/work/outputs/files.json"),
         &inventory,
     )
@@ -111,7 +116,7 @@ fn physical(root: &Path, path: &str) -> BakeryResult<String> {
         .to_owned())
 }
 
-fn debian(root: &Path) -> BakeryResult<BTreeMap<String, Claims>> {
+fn read_dpkg_file_claims(root: &Path) -> BakeryResult<BTreeMap<String, Claims>> {
     let mut claims = BTreeMap::<String, Claims>::new();
     for package in packages::installed(root)? {
         for suffix in ["list", "md5sums"] {
@@ -193,9 +198,14 @@ fn walk(
                 target: None,
                 owners: claim.owners.into_iter().collect(),
                 modified: None,
+                expected_md5: claim
+                    .checksums
+                    .iter()
+                    .map(|hash| hash.as_str().into())
+                    .collect(),
             };
             if metadata.is_file() {
-                let (hash, modified) = inspect(&path, &claim.checksums)?;
+                let (hash, modified) = hash_and_check_file(&path, &claim.checksums)?;
                 record.sha256 = Some(hash.into());
                 record.modified = modified;
             } else if metadata.is_symlink() {
@@ -216,7 +226,10 @@ fn walk(
     Ok(())
 }
 
-fn inspect(path: &Path, checksums: &BTreeSet<String>) -> BakeryResult<(String, Option<bool>)> {
+fn hash_and_check_file(
+    path: &Path,
+    checksums: &BTreeSet<String>,
+) -> BakeryResult<(String, Option<bool>)> {
     let mut input = File::open(path).whatever_with(|_| format!("unable to read {path:?}"))?;
     let mut sha = Sha256::new();
     let mut md5 = (!checksums.is_empty()).then(md5::Context::new);

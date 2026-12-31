@@ -385,6 +385,12 @@ echo 'd41d8cd98f00b204e9800998ecf8427e  usr/bin/removed' >>var/lib/dpkg/info/app
     manifest.write_text(json.dumps(data))
     with pytest.raises(subprocess.CalledProcessError):
         env_project.run(check)
+    step.write_text(step.read_text().replace("d41d8cd9", "aaaaaaaa"))
+    env_project.run(bake)
+    revised = json.loads((output / "compliance.json").read_bytes())
+    changed = {f["code"]: f for f in revised["findings"]}
+    for code in ("missing-file", "modified-file"):
+        assert changed[code]["evidence"] != findings[code]["evidence"]
     step.write_text(step.read_text().replace("payload", "updated payload"))
     with pytest.raises(subprocess.CalledProcessError):
         env_project.run(bake)

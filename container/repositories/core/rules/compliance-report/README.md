@@ -66,10 +66,11 @@ cannot determine whether your distribution meets all legal obligations.
 ## Verify Offline
 
 Retain the complete release directory and protect `manifest.json` separately.
-From a project with Bakery available locally, run the following command.
+Use your authenticated copy at `/trusted/device/manifest.json` and a locally
+available Bakery image.
 
 ```sh
-cmp /trusted/device/manifest.json build/device/manifest.json && \\\n    ./run-bakery check-release build/device
+cmp /trusted/device/manifest.json build/device/manifest.json && ./run-bakery check-release build/device
 ```
 
 Bakery compares published outputs with the trusted manifest, checks source
