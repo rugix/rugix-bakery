@@ -19,6 +19,9 @@ struct Document {
 
 #[derive(Deserialize)]
 struct Package {
+    #[serde(rename = "type")]
+    kind: Option<String>,
+    group: Option<String>,
     name: String,
     #[serde(alias = "versionInfo")]
     version: Option<String>,
@@ -68,8 +71,15 @@ pub fn read(path: &Path) -> BakeryResult<Vec<Component>> {
     let mut components = Vec::new();
     while let Some(package) = pending.pop() {
         pending.extend(package.components);
+        if matches!(package.kind.as_deref(), Some("file" | "operating-system")) {
+            continue;
+        }
+        let name = match package.group.filter(|group| !group.is_empty()) {
+            Some(group) => format!("{group}/{}", package.name),
+            None => package.name,
+        };
         let mut component = Component::new(
-            package.name,
+            name,
             package.version.unwrap_or_else(|| "NOASSERTION".into()),
         );
         component.purl = package
@@ -82,6 +92,16 @@ pub fn read(path: &Path) -> BakeryResult<Vec<Component>> {
                     .map(|r| r.locator)
             })
             .map(Into::into);
+        if let Some(purl) = component
+            .purl
+            .as_deref()
+            .filter(|p| p.starts_with("pkg:deb/"))
+        {
+            component.architecture = purl
+                .split_once('?')
+                .and_then(|(_, query)| query.split('&').find_map(|pair| pair.strip_prefix("arch=")))
+                .map(Into::into);
+        }
         let expression = match &package.licenses[..] {
             [single] => single
                 .expression

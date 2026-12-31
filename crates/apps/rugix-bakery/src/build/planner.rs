@@ -298,6 +298,14 @@ impl Planner {
                 if run.command.is_empty() || run.outputs.is_empty() {
                     bail!("rule command and outputs must not be empty");
                 }
+                if run.components.is_some()
+                    && !run
+                        .outputs
+                        .values()
+                        .any(|o| o.kind == ArtifactKind::Directory && o.path == "components")
+                {
+                    bail!("rule {uses} must export its components directory");
+                }
                 for (name, output) in &run.outputs {
                     validate_name(name)?;
                     validate_relative_path(Path::new(&output.path))?;
@@ -392,6 +400,11 @@ impl Planner {
         scope.inputs = inputs;
         let mut pipeline = pipeline;
         scope.completed.insert("target".into(), pipeline.clone());
+        let mut published = BTreeMap::new();
+        for (name, source) in config.outputs.iter().flatten() {
+            super::validate_publication_name(name)?;
+            published.insert(name.clone(), self.artifact(&mut scope, source, false)?);
+        }
         if config.components.is_some() || config.licenses.is_some() || config.sources.is_some() {
             let mut records =
                 BTreeMap::from([(PathBuf::from("layer"), scope.inputs["evidence"].clone())]);
@@ -412,6 +425,7 @@ impl Planner {
                 &scope.inputs,
                 config,
                 records,
+                &published,
                 &mut pipeline,
             )?;
             scope.completed.insert("target".into(), pipeline.clone());
@@ -426,12 +440,11 @@ impl Planner {
             };
             outputs.insert(filename.into(), artifact);
         }
-        for (name, source) in config.outputs.iter().flatten() {
-            super::validate_publication_name(name)?;
-            if name == "build-context.json" || outputs.contains_key(name) {
+        for (name, artifact) in published {
+            if name == "build-context.json" || outputs.contains_key(&name) {
                 bail!("reserved or colliding system output {name:?}");
             }
-            outputs.insert(name.clone(), self.artifact(&mut scope, source, false)?);
+            outputs.insert(name, artifact);
         }
         for name in config.rules.iter().flat_map(|rules| rules.keys()) {
             if !scope.completed.contains_key(name) {

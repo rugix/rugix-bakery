@@ -63,7 +63,7 @@ register_ctrl() {
     local version="$1" source="$2"
     shift 2
     rugix-build component add rugix-ctrl \
-        --version "$version" --architecture "$RUGIX_ARCH" \
+        --version "$version" --architecture "${deb_arch:-$RUGIX_ARCH}" \
         --license "MIT OR Apache-2.0" --homepage https://rugix.org \
         --source-url "https://github.com/$GITHUB_REPO/archive/$source.tar.gz" \
         --file /usr/bin/rugix-ctrl "$@"
@@ -74,7 +74,8 @@ install_from_container() {
     cp "$dir/rugix-ctrl" "$RUGIX_ROOT_DIR/usr/bin"
     version=$(cat "$dir/rugix-ctrl.version")
     revision=$(cat "$dir/rugix-ctrl.revision")
-    register_ctrl "${version#v}" "$revision" --notice "$dir/LICENSE-MIT" --notice "$dir/LICENSE-APACHE"
+    register_ctrl "${version#v}" "$revision" --notice "$dir/LICENSE-MIT" --notice "$dir/LICENSE-APACHE" \
+        --sbom "$dir/rugix-ctrl.cdx.json"
 }
 
 install_from_tar() {

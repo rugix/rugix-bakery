@@ -1,4 +1,9 @@
-## Track software outside the package manager
+## Track Software Outside the Package Manager
+
+Declare components when a recipe or rule copies binaries without installing
+a Debian package. This connects the scanner's findings to their build origin,
+notices and sources. Review each conflict in `components.json` and correct
+the version, package identifier or dependency in the contributing definition.
 
 Add the following tables to `rugix-bakery.toml` to inventory a system, publish
 notices and archive its sources. Each table enables its own outputs.
@@ -15,15 +20,15 @@ recipe and rule declarations, and additional packages found by Syft. The
 Debian source identities, including `Built-Using`.
 
 The factory image SBOMs are `sbom.spdx.json` and `sbom.cdx.json`. The update
-payload SBOMs are `bundle.spdx.json` and `bundle.cdx.json`. These describe expected
-contents even when you select only an SBOM for publication. Bakery assumes that
+payload SBOMs are `bundle.spdx.json` and `bundle.cdx.json`. Bakery derives the
+SBOMs from build inputs before writing the image or bundle. Bakery assumes that
 root filesystem packages ship in both. Use `distribution = "image"` or
 `distribution = "bundle"` for additions specific to one artifact.
 
-## Register software
+## Register Software
 
 For a fixed version, add a declaration to `recipe.toml`. File paths in
-`notices`, `sources` and `sbom` are relative to the definition directory.
+`notices`, `sources` and `sbom` are relative to the directory containing `recipe.toml` or `rule.toml`.
 List only files that you intend to distribute. Use distinct file names.
 
 ```toml
@@ -46,7 +51,7 @@ rugix-build component add controller --version "$version" \
 ```
 
 Here, `source` names a file already acquired with `rugix-build lock` or
-`rugix-build record` in the same scope. Registration also works without a
+`rugix-build record` in the same recipe or rule. Registration also works without a
 lockfile. Use `--source PATH` for a local file or `--source-url HTTPS_URL`
 for a source archive. Bakery fetches the URL when collecting sources. Supply
 `--source-sha256` to verify its contents against an expected digest.
@@ -58,7 +63,7 @@ The `sbom` field imports names, versions, package URLs and recognized license
 expressions from SPDX 2 or CycloneDX JSON. Review the upstream SBOM and make
 sure your source archive covers embedded software.
 
-## Include rule outputs
+## Include Rule Outputs
 
 For a run rule, use `[[execution.components]]` or call the helper from the
 command. Expose the records as a regular directory output so that a graph
@@ -70,14 +75,17 @@ kind = "directory"
 path = "components"
 ```
 
-Bind the output of the system rule that contributes the software.
+Bind the directory to the system. Bakery ignores unbound rule records.
 
 ```toml
+[systems.device.rules.vendor]
+uses = "vendor"
+
 [systems.device.components]
 inputs = [{ rule = { node = "vendor", output = "metadata" } }]
 ```
 
-## Document source exemptions
+## Document Source Exemptions
 
 Source collection fails if a declared component lacks sources. Record a
 reviewed exception for an exact version in `rugix-bakery.toml`.

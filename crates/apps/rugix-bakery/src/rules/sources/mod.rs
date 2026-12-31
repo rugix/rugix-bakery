@@ -52,8 +52,8 @@ pub fn execute() -> BakeryResult<()> {
         crate::config::load_config_or_json(Path::new("/run/rugix/bakery/work/inputs/config"))?;
     let components = boot_components()?;
     let records = Path::new("/run/rugix/bakery/work/inputs/records");
-    let declarations = declared::sources(records)?;
     let installed = packages::installed(rootfs)?;
+    let declarations = declared::sources(records, &installed)?;
     let mut required: BTreeSet<SourceId> = installed
         .iter()
         .flat_map(|package| package.sources.iter().cloned())

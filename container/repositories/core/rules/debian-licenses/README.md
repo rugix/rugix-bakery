@@ -59,12 +59,14 @@ Supply the contents of the licenses table as `config` and the layer's
 `evidence` output if you saved notices.
 
 For example, to collect notices in a graph with a layer node named `base`,
-connect both outputs from the same layer.
+bind the root filesystem and the evidence directory. The `records` input
+reads component declarations from that directory.
 
 ```toml
 [execution.rules.licenses]
 uses = "core/debian-licenses"
 inputs.rootfs = { rule = { node = "base", output = "rootfs" } }
+inputs.records = { rule = { node = "base", output = "evidence" } }
 inputs.evidence = { rule = { node = "base", output = "evidence" } }
 
 [execution.outputs]

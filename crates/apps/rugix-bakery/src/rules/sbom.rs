@@ -1,6 +1,6 @@
 //! Syft inventories with deterministic document identities and creation times.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
@@ -43,28 +43,32 @@ pub fn execute(components: bool) -> BakeryResult<()> {
     .whatever("source date is out of range")?
     .to_string();
     if components {
-        let mut inventory = super::inventory::collect(inputs)?;
-        super::inventory::scan(&mut inventory, &outputs.join("sbom.cdx.json"))?;
-        fs::write(
-            outputs.join("components.json"),
-            serde_json::to_vec_pretty(&inventory)
-                .whatever("unable to encode component inventory")?,
-        )
-        .whatever("unable to write component inventory")?;
-        for format in [Format::Spdx, Format::CycloneDx] {
-            let extension = match format {
-                Format::Spdx => "spdx",
-                Format::CycloneDx => "cdx",
-            };
-            let path = outputs.join(format!("sbom.{extension}.json"));
-            let bundle = outputs.join(format!("bundle.{extension}.json"));
-            fs::copy(&path, &bundle).whatever("unable to stage bundle inventory")?;
-            extend(&path, format, &inventory, Distribution::Image)?;
-            extend(&bundle, format, &inventory, Distribution::Bundle)?;
-        }
+        augment(inputs, outputs)?;
         normalize_pair(outputs, "bundle", &timestamp)?;
     }
     normalize_pair(outputs, "sbom", &timestamp)
+}
+
+fn augment(inputs: &Path, outputs: &Path) -> BakeryResult<()> {
+    let mut inventory = super::inventory::collect(inputs)?;
+    super::inventory::scan(&mut inventory, &outputs.join("sbom.cdx.json"))?;
+    fs::write(
+        outputs.join("components.json"),
+        serde_json::to_vec_pretty(&inventory).whatever("unable to encode component inventory")?,
+    )
+    .whatever("unable to write component inventory")?;
+    for format in [Format::Spdx, Format::CycloneDx] {
+        let extension = match format {
+            Format::Spdx => "spdx",
+            Format::CycloneDx => "cdx",
+        };
+        let path = outputs.join(format!("sbom.{extension}.json"));
+        let bundle = outputs.join(format!("bundle.{extension}.json"));
+        fs::copy(&path, &bundle).whatever("unable to stage bundle inventory")?;
+        extend(&path, format, &inventory, Distribution::Image)?;
+        extend(&bundle, format, &inventory, Distribution::Bundle)?;
+    }
+    Ok(())
 }
 
 fn normalize_pair(outputs: &Path, prefix: &str, timestamp: &str) -> BakeryResult<()> {
@@ -135,6 +139,37 @@ enum Format {
 }
 
 impl Document {
+    fn update_dependencies(
+        &mut self,
+        removed: &BTreeSet<String>,
+        targets: &[&str],
+    ) -> BakeryResult<()> {
+        let mut dependencies = match self.0.get("dependsOn") {
+            Some(value) => serde_json::from_str::<Vec<String>>(value.get())
+                .whatever("invalid CycloneDX dependencies")?,
+            None => Vec::new(),
+        };
+        dependencies.retain(|id| !removed.contains(id));
+        for target in targets {
+            if !dependencies.iter().any(|s| s == target) {
+                dependencies.push(target.to_string());
+            }
+        }
+        self.set("dependsOn", &dependencies)
+    }
+
+    fn package_url(&self) -> BakeryResult<Option<String>> {
+        if let Some(url) = self.string("purl") {
+            return Ok(Some(url.to_owned()));
+        }
+        let references = self.list("externalRefs")?;
+        Ok(references
+            .iter()
+            .find(|r| r.string("referenceType") == Some("purl"))
+            .and_then(|r| r.string("referenceLocator"))
+            .map(str::to_owned))
+    }
+
     fn list(&self, key: &str) -> BakeryResult<Vec<Document>> {
         let Some(value) = self.0.get(key) else {
             return Ok(Vec::new());
@@ -164,56 +199,120 @@ fn extend(
     let mut document: Document = crate::config::load_json(path)?;
     let mut packages = document.list(items)?;
     let mut relationships = document.list(edges)?;
+    let mut by_identity = BTreeMap::new();
+    for (index, item) in packages.iter().enumerate() {
+        let Some(name) = item.string("name") else {
+            continue;
+        };
+        let name = match item.string("group").filter(|s| !s.is_empty()) {
+            Some(group) => format!("{group}/{name}"),
+            None => name.to_owned(),
+        };
+        let key = (
+            name,
+            item.string(version).unwrap_or("NOASSERTION").to_owned(),
+        );
+        by_identity.entry(key).or_insert_with(Vec::new).push(index);
+    }
+    let mut removed = BTreeSet::new();
     let mut refs = BTreeMap::new();
     let mut links = Vec::new();
     for (index, entry) in inventory.components.iter().enumerate() {
         let c = &entry.component;
+        let key = (c.name.to_string(), c.version.to_string());
+        let mut matched = None;
+        if let Some(indices) = by_identity.get_mut(&key) {
+            for (position, &i) in indices.iter().enumerate() {
+                if let Some(purl) = &c.purl {
+                    if packages[i]
+                        .package_url()?
+                        .is_some_and(|url| url != purl.as_str())
+                    {
+                        continue;
+                    }
+                }
+                matched = Some((position, i));
+                break;
+            }
+            if let Some((position, _)) = matched {
+                indices.swap_remove(position);
+            }
+        }
+        let existing = matched.map(|(_, i)| i);
         if c.distribution
             .is_some_and(|d| d != Distribution::Both && d != target)
         {
+            if let Some(id) = existing.and_then(|i| packages[i].string(identifier)) {
+                removed.insert(id.to_owned());
+            }
             continue;
         }
-        let existing = packages.iter().find(|p| {
-            p.string("name") == Some(&c.name)
-                && p.string(version).unwrap_or("NOASSERTION") == c.version
-        });
-        let id = if let Some(id) = existing.and_then(|p| p.string(identifier)) {
-            id.to_owned()
+        let item = if let Some(i) = existing {
+            &mut packages[i]
         } else {
-            let id = format!("SPDXRef-Rugix-{index}");
             let mut item = Document::default();
             item.set("name", &c.name)?;
             item.set(version, &c.version)?;
-            item.set(identifier, &id)?;
-            match format {
-                Format::Spdx => spdx(&mut item, c)?,
-                Format::CycloneDx => cyclonedx(&mut item, c)?,
-            }
             packages.push(item);
-            id
+            packages.last_mut().expect("just inserted")
         };
-        refs.insert(&c.name, id.clone());
+        let id = match item.string(identifier) {
+            Some(id) => id.to_owned(),
+            None => {
+                let id = format!("SPDXRef-Rugix-{index}");
+                item.set(identifier, &id)?;
+                id
+            }
+        };
+        match format {
+            Format::Spdx => spdx(item, c)?,
+            Format::CycloneDx => cyclonedx(item, c)?,
+        }
+        refs.entry(&c.name)
+            .and_modify(|r| *r = None)
+            .or_insert(Some(id.clone()));
         if let Some(dependencies) = &c.dependencies {
             links.push((id, dependencies));
         }
     }
+    packages.retain(|p| !p.string(identifier).is_some_and(|id| removed.contains(id)));
+    relationships.retain(|edge| {
+        !["spdxElementId", "relatedSpdxElement", "ref"]
+            .iter()
+            .any(|key| edge.string(key).is_some_and(|id| removed.contains(id)))
+    });
+    if matches!(format, Format::CycloneDx) {
+        for edge in &mut relationships {
+            edge.update_dependencies(&removed, &[])?;
+        }
+    }
     for (id, names) in links {
-        let targets: Vec<_> = names.iter().filter_map(|name| refs.get(name)).collect();
+        let targets: Vec<_> = names
+            .iter()
+            .filter_map(|name| refs.get(name)?.as_deref())
+            .collect();
         match format {
             Format::Spdx => {
                 for target in targets {
                     let mut edge = Document::default();
                     edge.set("spdxElementId", &id)?;
-                    edge.set("relatedSpdxElement", target)?;
+                    edge.set("relatedSpdxElement", &target)?;
                     edge.set("relationshipType", &"DEPENDS_ON")?;
                     relationships.push(edge);
                 }
             }
             Format::CycloneDx => {
-                let mut edge = Document::default();
-                edge.set("ref", &id)?;
-                edge.set("dependsOn", &targets)?;
-                relationships.push(edge);
+                if let Some(existing) = relationships
+                    .iter_mut()
+                    .find(|e| e.string("ref") == Some(&id))
+                {
+                    existing.update_dependencies(&removed, &targets)?;
+                } else {
+                    let mut edge = Document::default();
+                    edge.set("ref", &id)?;
+                    edge.set("dependsOn", &targets)?;
+                    relationships.push(edge);
+                }
             }
         }
     }
@@ -227,32 +326,53 @@ fn extend(
 }
 
 fn spdx(item: &mut Document, c: &Component) -> BakeryResult<()> {
-    item.set("filesAnalyzed", &false)?;
-    item.set(
-        "downloadLocation",
-        &c.source_url.as_deref().unwrap_or("NOASSERTION"),
-    )?;
-    item.set("copyrightText", &"NOASSERTION")?;
-    item.set("licenseConcluded", &"NOASSERTION")?;
-    item.set(
-        "licenseDeclared",
-        &c.license.as_deref().unwrap_or("NOASSERTION"),
-    )?;
-    if let Some(purl) = &c.purl {
+    if !item.0.contains_key("filesAnalyzed") {
+        item.set("filesAnalyzed", &false)?;
+        item.set("copyrightText", &"NOASSERTION")?;
+        item.set("licenseConcluded", &"NOASSERTION")?;
+    }
+    if c.source_url.is_some() || !item.0.contains_key("downloadLocation") {
         item.set(
-            "externalRefs",
-            &[BTreeMap::from([
-                ("referenceCategory", "PACKAGE-MANAGER"),
-                ("referenceType", "purl"),
-                ("referenceLocator", purl.as_str()),
-            ])],
+            "downloadLocation",
+            &c.source_url.as_deref().unwrap_or("NOASSERTION"),
         )?;
+    }
+    if c.license.is_some() || !item.0.contains_key("licenseDeclared") {
+        item.set(
+            "licenseDeclared",
+            &c.license.as_deref().unwrap_or("NOASSERTION"),
+        )?;
+    }
+    if let Some(supplier) = &c.supplier {
+        item.set("supplier", &format!("Organization: {supplier}"))?;
+    }
+    if let Some(homepage) = &c.homepage {
+        item.set("homepage", homepage)?;
+    }
+    if let Some(purl) = &c.purl {
+        let mut references = item.list("externalRefs")?;
+        if !references
+            .iter()
+            .any(|r| r.string("referenceType") == Some("purl"))
+        {
+            let mut reference = Document::default();
+            reference.set("referenceCategory", &"PACKAGE-MANAGER")?;
+            reference.set("referenceType", &"purl")?;
+            reference.set("referenceLocator", purl)?;
+            references.push(reference);
+            item.set("externalRefs", &references)?;
+        }
     }
     Ok(())
 }
 
 fn cyclonedx(item: &mut Document, c: &Component) -> BakeryResult<()> {
-    item.set("type", &"library")?;
+    if !item.0.contains_key("type") {
+        item.set("type", &"library")?;
+    }
+    if let Some(supplier) = &c.supplier {
+        item.set("supplier", &BTreeMap::from([("name", supplier)]))?;
+    }
     if let Some(purl) = &c.purl {
         item.set("purl", purl)?;
     }

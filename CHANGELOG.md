@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- When collecting sources with `core/rpi-include-firmware`, exempt each
+  EEPROM binary with a reason. For example, set
+  `systems.device.sources.exemptions.declared."rpi-pieeprom.upd"` to the
+  justification for distributing that binary without sources.
+
 - Enable `[systems.device.components]` for a component inventory and separate
   factory image and update bundle SBOMs. Declare software in recipes and
   rules or register it at build time with `rugix-build component add`.

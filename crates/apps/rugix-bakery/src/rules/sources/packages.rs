@@ -24,7 +24,7 @@ use super::control::{join_url, paragraphs, Paragraph};
 use super::download::{public_url, redact_urls, Downloader, RemoteFile};
 
 /// Source package of the Rugix packages, which are only published on GitHub.
-const RUGIX_SOURCE: &str = "rugix-debian";
+pub const RUGIX_SOURCE: &str = "rugix-debian";
 
 /// Read the packages installed in a root filesystem from its dpkg database.
 pub fn installed(rootfs: &Path) -> BakeryResult<Vec<InstalledPackage>> {

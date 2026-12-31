@@ -114,7 +114,11 @@ pub fn read(root: &Path) -> BakeryResult<Vec<Declaration>> {
     for path in records {
         let directory = path.parent().expect("record in directory").to_owned();
         let entry: Entry = crate::config::load_json(&path)?;
-        validate(&entry.component)?;
+        if entry.source_ids.is_empty() {
+            validate(&entry.component)?;
+        } else if !entry.origin.starts_with("sbom:") || !entry.materials.is_empty() {
+            bail!("unexpected source references in component declaration");
+        }
         for (name, hash) in &entry.materials {
             check_name(name)?;
             if !digest(hash) {

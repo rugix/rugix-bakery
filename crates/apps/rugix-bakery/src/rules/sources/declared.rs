@@ -10,20 +10,25 @@ use url::Url;
 
 use super::download::{Downloader, RemoteFile};
 use super::packages::resolve;
-use crate::components::{self, Declaration};
-use crate::config::sources::{SourceFile, SourceId};
+use crate::components::Declaration;
+use crate::config::sources::{InstalledPackage, SourceFile, SourceId, SourceKind};
 use crate::{inputs, BakeryResult};
 
-pub fn sources(records: &Path) -> BakeryResult<BTreeMap<SourceId, Declaration>> {
+pub fn sources(
+    records: &Path,
+    installed: &[InstalledPackage],
+) -> BakeryResult<BTreeMap<SourceId, Declaration>> {
     let mut sources = BTreeMap::<SourceId, Declaration>::new();
-    for declaration in components::read(records)? {
+    for declaration in crate::rules::inventory::resolve(records, installed)? {
         let entry = &declaration.entry;
-        if !entry.source_ids.is_empty()
-            || (entry.component.package.is_some() && entry.materials.is_empty())
-        {
+        let Some(id) = entry
+            .source_ids
+            .iter()
+            .find(|id| id.kind == SourceKind::Declared && !entry.origin.starts_with("sbom:"))
+            .cloned()
+        else {
             continue;
-        }
-        let id = components::declared_id(&entry.component);
+        };
         if let Some(other) = sources.get(&id) {
             if entry.materials != other.entry.materials
                 || entry.component.source_url != other.entry.component.source_url

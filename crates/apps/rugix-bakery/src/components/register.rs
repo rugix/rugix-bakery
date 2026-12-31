@@ -98,8 +98,7 @@ impl Command {
         component.sbom = args.sbom.map(Into::into);
         if args.image_only {
             component.distribution = Some(Distribution::Image);
-        }
-        if args.bundle_only {
+        } else if args.bundle_only {
             component.distribution = Some(Distribution::Bundle);
         }
         save(component, None, &dir, &origin)
@@ -147,7 +146,7 @@ pub fn save(
         let path = local(base, &name)?;
         let file = Path::new(name.as_str())
             .file_name()
-            .and_then(|n| n.to_str())
+            .map(|n| n.to_str().expect("UTF-8 component file name"))
             .ok_or_else(|| whatever!("invalid source name"))?;
         attach(&mut entry, dir, file, &path)?;
     }

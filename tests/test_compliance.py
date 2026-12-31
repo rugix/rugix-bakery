@@ -136,12 +136,16 @@ notice = "Redistribution permitted"
         )
     )
     (recipe / "upstream.json").write_text(
-        '{"spdxVersion":"SPDX-2.3","packages":[{"name":"embedded","versionInfo":"3"}]}'
+        '{"spdxVersion":"SPDX-2.3","packages":['
+        '{"name":"@vendor/embedded","versionInfo":"3"},'
+        '{"name":"@vendor/embedded","versionInfo":"4"}]}'
     )
     with (recipe / "steps/00-run.sh").open("a") as script:
         script.write(
             """rugix-build component add --from "$RECIPE_DIR/component.json"
-rugix-build component add app --package app --version 1.0 --license MIT
+rugix-build component add upstream --package app --version 1.0 --license MIT \
+    --source "$RECIPE_DIR/source" --image-only
+rugix-build component add custom --version 1 --image-only --source "$RECIPE_DIR/source"
 """
         )
     for _ in range(2):
@@ -149,15 +153,27 @@ rugix-build component add app --package app --version 1.0 --license MIT
         inventory = json.loads((output / "components.json").read_bytes())
         names = [e["component"]["name"] for e in inventory["components"]]
         assert names.count("app") == 1
-        assert {"firmware", "embedded", "custom"} <= set(names)
+        assert {"firmware", "@vendor/embedded", "custom"} <= set(names)
+        assert names.count("@vendor/embedded") == 2
+        assert not any(name.startswith("/") for name in names)
+        assert any("ambiguous dependency" in c for c in inventory["conflicts"])
+        app = next(
+            e for e in inventory["components"] if e["component"]["name"] == "app"
+        )
+        assert any(i["name"] == "upstream" for i in app["sourceIds"])
         for fmt, key in [("cdx", "components"), ("spdx", "packages")]:
             for artifact in ("sbom", "bundle"):
                 sbom = json.loads((output / f"{artifact}.{fmt}.json").read_bytes())
                 packages = {p["name"] for p in sbom[key]}
                 assert ("firmware" in packages) == (artifact == "sbom")
-                assert {"custom", "app", "embedded"} <= packages
+                assert ("app" in packages) == (artifact == "sbom")
+                assert {"custom", "@vendor/embedded"} <= packages
+                if artifact == "sbom" and fmt == "spdx":
+                    app = next(p for p in sbom[key] if p["name"] == "app")
+                    assert app["licenseDeclared"] == "MIT"
         assert "Redistribution permitted" in (output / "notices.txt").read_text()
         with tarfile.open(output / "sources.tar") as archive:
+            assert archive.getmember("./declared/upstream/1.0/source")
             source = archive.extractfile("./declared/custom/1/source")
             assert source and source.read() == b"exact source"
             manifest = archive.extractfile("./manifest.json")
