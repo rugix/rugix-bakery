@@ -4,16 +4,17 @@ use std::path::Path;
 
 use reportify::{bail, ResultExt};
 
-use crate::cli::{args, load_project};
+use crate::cli::{args, finish_build, load_project};
 use crate::oven::{self, LayerBakery};
 use crate::BakeryResult;
 
 /// Run the `bake` command.
 pub fn run(args: &args::Args, cmd: &args::BakeCommand) -> BakeryResult<()> {
-    let project = load_project(args)?;
+    let mut project = load_project(args)?;
     match cmd {
         args::BakeCommand::System {
             system,
+            archive_inputs: _,
             artifact,
             output,
             disable_compression,
@@ -22,6 +23,7 @@ pub fn run(args: &args::Args, cmd: &args::BakeCommand) -> BakeryResult<()> {
             params,
             mixins,
         } => {
+            project.invocation = Some(crate::inputs::archive::Invocation::new(args, cmd)?);
             let overrides = oven::load_parameter_overrides(&params.param_files)?;
             let bundle_overrides = oven::BundleOpts::overrides(*disable_compression);
             let output = output
@@ -133,7 +135,7 @@ pub fn run(args: &args::Args, cmd: &args::BakeCommand) -> BakeryResult<()> {
                 .whatever("unable to write bundle hash")?;
         }
     }
-    Ok(())
+    finish_build(&project, args)
 }
 
 /// Reject dates before the Unix epoch rather than wrapping them to unsigned seconds.

@@ -7,7 +7,7 @@ description = "Debian suite or codename, such as bookworm or trixie."
 default = "stable"
 
 [parameters.snapshot]
-description = "Debian snapshot timestamp for the suite and its updates and security updates. Empty uses the selected mirror instead."
+description = "Timestamp for the suite, updates, and security updates. Use auto to lock the current timestamp. Empty uses the selected mirror."
 default = ""
 
 [parameters.mirror]

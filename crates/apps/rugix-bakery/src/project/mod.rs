@@ -26,6 +26,8 @@ pub mod repositories;
 /// Shared reference to an in-memory project.
 #[derive(Debug, Clone)]
 pub struct ProjectRef {
+    pub invocation: Option<crate::inputs::archive::Invocation>,
+    pub inputs: Option<Arc<crate::inputs::Session>>,
     /// Shared project state.
     shared: Arc<ProjectShared>,
 }
@@ -166,6 +168,8 @@ impl ProjectLoader {
         let mut config: ProjectConfig = load_config(&self.config_path())?;
         self.apply_local_overrides(&mut config)?;
         Ok(ProjectRef {
+            invocation: None,
+            inputs: None,
             shared: Arc::new(ProjectShared {
                 dir: self.project_dir,
                 config: config.into(),

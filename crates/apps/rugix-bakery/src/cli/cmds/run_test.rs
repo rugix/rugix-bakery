@@ -5,7 +5,7 @@ use std::fs;
 
 use reportify::ResultExt;
 
-use crate::cli::{args, load_project};
+use crate::cli::{args, finish_build, load_project};
 use crate::{oven, tester, BakeryResult};
 
 /// Run the `test` command.
@@ -38,5 +38,5 @@ pub fn run(args: &args::Args, cmd: &args::TestCommand) -> BakeryResult<()> {
         tester::main(&project, &workflow, &param_overrides)?;
         rugix_cli::force_redraw();
     }
-    Ok(())
+    finish_build(&project, args)
 }

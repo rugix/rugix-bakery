@@ -51,6 +51,14 @@ else
     esac
 fi
 
+download() {
+    if [ -n "${RUGIX_INPUTS:-}" ]; then
+        rugix-build lock fetch binary --url "$1" --output "$2"
+    else
+        curl -fSL -o "$2" "$1"
+    fi
+}
+
 install_from_container() {
     cp "/usr/share/rugix/binaries/${TARGET}/rugix-ctrl" "${RUGIX_ROOT_DIR}/usr/bin"
 }
@@ -61,7 +69,7 @@ install_from_tar() {
     echo "Downloading ${url}..."
     local tmpdir
     tmpdir=$(mktemp -d)
-    curl -fSL -o "${tmpdir}/binaries.tar" "${url}"
+    download "${url}" "${tmpdir}/binaries.tar"
     tar -xf "${tmpdir}/binaries.tar" -C "${tmpdir}"
     cp "${tmpdir}/rugix-ctrl" "${RUGIX_ROOT_DIR}/usr/bin"
     rm -rf "${tmpdir}"
@@ -88,7 +96,7 @@ install_from_deb() {
     local base_url="https://github.com/${GITHUB_REPO}/releases/download/${version}"
     local ctrl_deb="rugix-ctrl-${LIBC}_${deb_version}_${deb_arch}.deb"
     echo "Downloading ${base_url}/${ctrl_deb}..."
-    curl -fSL -o "${RUGIX_ROOT_DIR}/tmp/${ctrl_deb}" "${base_url}/${ctrl_deb}"
+    download "${base_url}/${ctrl_deb}" "${RUGIX_ROOT_DIR}/tmp/${ctrl_deb}"
 }
 
 resolve_version() {
@@ -117,7 +125,13 @@ resolve_version() {
 if [ "${RECIPE_PARAM_VERSION}" = "container" ]; then
     install_from_container
 else
-    VERSION=$(resolve_version "${RECIPE_PARAM_VERSION}")
+    if [ -n "${RUGIX_INPUTS:-}" ]; then
+        export GITHUB_REPO
+        export -f resolve_version
+        VERSION=$(rugix-build lock resolve version --request "${RECIPE_PARAM_VERSION}" -- bash -eu -o pipefail -c 'resolve_version "$RECIPE_PARAM_VERSION"')
+    else
+        VERSION=$(resolve_version "${RECIPE_PARAM_VERSION}")
+    fi
     if [ -x "${RUGIX_ROOT_DIR}/usr/bin/dpkg" ]; then
         install_from_deb "${VERSION}"
     else

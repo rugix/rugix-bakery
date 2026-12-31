@@ -1,11 +1,15 @@
 //! Helpers for materializing Git sources.
 
-use std::path::Path;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::Arc;
 
 use sha1::{Digest, Sha1};
 use xscript::{read_str, run, LocalEnv, Run};
 
+use crate::config::inputs::InputKind;
+use crate::inputs::{helper, Session};
 use reportify::{bail, ResultExt};
 
 use crate::config::repositories::GitSourceConfig;
@@ -49,6 +53,67 @@ pub fn compute_git_source_id(config: &GitSourceConfig) -> SourceId {
         hasher.update(inner_path.as_bytes());
     }
     SourceId(hex::encode(&hasher.finalize()[..]).into())
+}
+
+/// Build from a snapshot of the selected commit. Reusing the snapshot also
+/// keeps untracked files in a developer checkout out of the build.
+pub fn materialize_snapshot(
+    session: &Session,
+    config: &GitSourceConfig,
+    id: &SourceId,
+) -> BakeryResult<PathBuf> {
+    if config.url.contains("://") {
+        helper::validate_lockable_url(&config.url)?;
+    }
+    let request = serde_json::to_string(config).whatever("unable to encode Git request")?;
+    let key = format!("git/{}", id.as_short_str());
+    let entry =
+        session
+            .store
+            .resolve(&key, InputKind::Repository, &request, |previous, file| {
+                let temp = tempfile::tempdir().whatever("unable to stage Git source")?;
+                let path = temp.path().join("repo");
+                let commit = if let Some(previous) = previous {
+                    let commit = previous.value.as_deref().unwrap_or_default();
+                    if !matches!(commit.len(), 40 | 64)
+                        || !commit.bytes().all(|b| b.is_ascii_hexdigit())
+                    {
+                        bail!("invalid locked commit");
+                    }
+                    run!(["git", "clone", "--no-checkout", "--", &config.url, &path])
+                        .whatever("unable to clone locked repository")?;
+                    commit.to_string()
+                } else {
+                    check_out_git_source(config, &path, false)?;
+                    rev_parse(&LocalEnv::new(&path), "HEAD^{commit}")?
+                };
+                // Keep the same files as a checkout, even with export attributes.
+                fs::write(
+                    path.join(".git/info/attributes"),
+                    "* -export-ignore -export-subst\n",
+                )
+                .whatever("unable to configure repository snapshot")?;
+                let success = Command::new("git")
+                    .current_dir(path)
+                    .args(["archive", "--format=tar", "--output"])
+                    .arg(file)
+                    .arg(&commit)
+                    .status()
+                    .whatever("unable to archive Git repository")?;
+                if !success.success() {
+                    bail!("unable to archive Git commit {commit}");
+                }
+                Ok(Some(commit))
+            })?;
+    let root = session.store.0.join("repositories").join(id.as_str());
+    if root.exists() {
+        fs::remove_dir_all(&root).whatever("unable to reset repository")?;
+    }
+    fs::create_dir_all(&root).whatever("unable to create repository directory")?;
+    let file = session.store.file(&entry)?;
+    run!(["tar", "-xf", file, "-C", &root]).whatever("unable to restore repository")?;
+    session.commit(&key)?;
+    Ok(root.join(config.dir.as_deref().unwrap_or("")))
 }
 
 /// Check out the Git repository in the given directory.

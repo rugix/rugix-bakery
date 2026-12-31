@@ -326,6 +326,9 @@ fn update_indexes(rootfs: &Path, workspace: &Path) -> BakeryResult<Vec<(Url, Str
 
     let apt = || {
         let mut apt = command("apt-get");
+        if let Some(inputs) = std::env::var_os("RUGIX_INPUTS") {
+            apt.env("APT_CONFIG", Path::new(&inputs).join("apt.conf"));
+        }
         apt.arg("-o")
             .arg(format!("Dir::State={}", workspace.join("state").display()))
             .arg("-o")

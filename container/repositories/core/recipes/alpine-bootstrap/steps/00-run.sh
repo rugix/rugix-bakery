@@ -22,5 +22,12 @@ esac
 
 mkdir -p "${RUGIX_ROOT_DIR}"
 
-wget -O- "https://dl-cdn.alpinelinux.org/alpine/v${RECIPE_PARAM_VERSION}/releases/${ALPINE_ARCH}/alpine-minirootfs-${RECIPE_PARAM_VERSION}.0-${ALPINE_ARCH}.tar.gz" \
-    | tar -xzvf - -C "${RUGIX_ROOT_DIR}"
+url="https://dl-cdn.alpinelinux.org/alpine/v${RECIPE_PARAM_VERSION}/releases/${ALPINE_ARCH}/alpine-minirootfs-${RECIPE_PARAM_VERSION}.0-${ALPINE_ARCH}.tar.gz"
+if [ -n "${RUGIX_INPUTS:-}" ]; then
+    rootfs=$(mktemp)
+    trap 'rm -f "$rootfs"' EXIT
+    rugix-build lock fetch rootfs --url "$url" --output "$rootfs"
+    tar -xzvf "$rootfs" -C "$RUGIX_ROOT_DIR"
+else
+    wget -O- "$url" | tar -xzvf - -C "$RUGIX_ROOT_DIR"
+fi

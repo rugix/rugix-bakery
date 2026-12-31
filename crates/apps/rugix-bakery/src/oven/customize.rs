@@ -150,6 +150,11 @@ pub(crate) fn customize(
         }
     }
 
+    if project.inputs.is_some() && root_dir.join("sbin/apk").exists() {
+        tracing::warn!(
+            "APK downloads are not recorded. Use rugix-build to retain packages for offline builds."
+        );
+    }
     info!("packing system files");
     archive::create(bundle_dir, target, Some(source_date_epoch as i64))
         .whatever("failed to package system files")?;
@@ -365,6 +370,14 @@ fn apply_recipes(
                 .whatever("unable to mount /proc")?,
         );
 
+        if let Some(session) = &project.inputs {
+            let mount = root_dir_path.join("run/rugix/bakery/inputs");
+            fs::create_dir_all(&mount).whatever("unable to create input mount")?;
+            stack.push(
+                Mounted::bind(&session.store.0, &mount)
+                    .whatever("unable to expose build inputs")?,
+            );
+        }
         let project_dir = root_dir_path.join("run/rugix/bakery/project");
         fs::create_dir_all(&project_dir).whatever("unable to create project directory")?;
 
@@ -403,6 +416,7 @@ fn apply_recipes(
                 .collect::<BTreeMap<_, _>>(),
         );
 
+        let scope = crate::inputs::scope(project.dir(), &recipe.path, "recipe");
         for step in &recipe.steps {
             info!("    - {}", step.filename);
             match &step.kind {
@@ -428,6 +442,10 @@ fn apply_recipes(
                             }
                         };
                         cmd.extend_args(packages);
+                        if project.inputs.is_some() {
+                            cmd = cmd
+                                .with_vars(vars! {APT_CONFIG="/run/rugix/bakery/inputs/apt.conf"});
+                        }
                         run_cmd(
                             logger,
                             cmd.with_vars(vars! {
@@ -485,6 +503,12 @@ fn apply_recipes(
                         LANG = "C.UTF-8",
                         LANGUAGE = "C",
                     };
+                    if project.inputs.is_some() {
+                        vars.set("RUGIX_INPUTS", crate::inputs::MOUNT);
+                        vars.set("RUGIX_INPUT_SCOPE", &scope);
+                        vars.set("APT_CONFIG", "/run/rugix/bakery/inputs/apt.conf");
+                        vars.set("PATH","/run/rugix/bakery/inputs/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin");
+                    }
                     for (name, value) in &job.parameters {
                         vars.set(
                             format!("RECIPE_PARAM_{}", name.to_uppercase()),
@@ -523,6 +547,10 @@ fn apply_recipes(
                             format!("RECIPE_PARAM_{}", name.to_uppercase()),
                             value.to_string(),
                         );
+                    }
+                    if let Some(session) = &project.inputs {
+                        vars.set("RUGIX_INPUTS", &session.store.0);
+                        vars.set("RUGIX_INPUT_SCOPE", &scope);
                     }
                     run_cmd(logger, Cmd::new(&script).with_vars(vars))?;
                 }

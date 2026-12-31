@@ -356,17 +356,41 @@ pub(crate) fn extract(
     project: &ProjectRef,
     image_url: &str,
     layer_path: &Path,
+    source_date_epoch: u64,
 ) -> BakeryResult<()> {
     let image_url = image_url
         .parse::<Url>()
         .whatever("unable to parse image URL")?;
-    let mut image_path = match image_url.scheme() {
-        "file" => {
-            let mut image_path = project.dir().to_path_buf();
-            image_path.push(image_url.path().strip_prefix('/').unwrap());
-            image_path
+    let local = image_url.scheme() == "file";
+    let source = project.dir().join(image_url.path().trim_start_matches('/'));
+    let locked_image;
+    let mut image_path = if let Some(session) = &project.inputs {
+        locked_image = tempdir().whatever("unable to stage imported layer")?;
+        let filename = image_url
+            .path_segments()
+            .and_then(|mut segments| segments.next_back())
+            .filter(|s| !s.is_empty())
+            .unwrap_or("image");
+        let path = locked_image.path().join(filename);
+        if local {
+            let entry = session.store.resolve(
+                "layer",
+                crate::config::inputs::InputKind::File,
+                image_url.as_str(),
+                |_, file| {
+                    fs::copy(&source, file).whatever("unable to retain base layer")?;
+                    Ok(None)
+                },
+            )?;
+            fs::copy(session.store.file(&entry)?, &path).whatever("unable to stage base layer")?;
+        } else {
+            session.store.fetch("layer", image_url.as_str(), &path)?;
         }
-        _ => download(&image_url)?,
+        path
+    } else if local {
+        source
+    } else {
+        download(&image_url)?
     };
     if image_path.extension() == Some("xz".as_ref()) {
         let decompressed_image_path = image_path.with_extension("");
@@ -399,8 +423,6 @@ pub(crate) fn extract(
         info!("Copying root filesystem {image_path:?}");
         archive::extract(&image_path, &system_dir)
             .whatever("failed to extract root file system")?;
-        archive::create(temp_dir_path, layer_path, None)
-            .whatever("failed to create layer tar file")?;
     } else {
         info!("extracting partitions from disk image");
         extract_image_partitions(
@@ -409,10 +431,9 @@ pub(crate) fn extract(
             temp_dir_path,
         )
         .whatever("unable to extract partitions from disk image")?;
-        archive::create(temp_dir_path, layer_path, None)
-            .whatever("failed to create layer tar file")?;
     }
-    Ok(())
+    archive::create(temp_dir_path, layer_path, Some(source_date_epoch as i64))
+        .whatever("failed to create layer tar file")
 }
 
 /// Bundle options.

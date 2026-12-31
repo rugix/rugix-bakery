@@ -59,6 +59,7 @@ impl ProjectRepositories {
     pub(super) fn load_with_core_dir(project: &ProjectRef, core_dir: &Path) -> BakeryResult<Self> {
         let patches = project.config().patch.clone().unwrap_or_default();
         let mut repositories = RepositoriesLoader::new(project.dir(), patches);
+        repositories.inputs = project.inputs.clone();
         let core = repositories.load_source(
             SourceConfig::Path(PathSourceConfig {
                 path: core_dir.to_string_lossy().into_owned().into(),
@@ -99,6 +100,7 @@ impl std::ops::Index<RepositoryIdx> for ProjectRepositories {
 /// A collection of repositories.
 #[derive(Debug)]
 struct RepositoriesLoader {
+    inputs: Option<std::sync::Arc<crate::inputs::Session>>,
     /// The repositories of the collection.
     repositories: IdxVec<RepositoryIdx, Repository>,
     /// Materialized sources shared by all declaration paths.
@@ -127,6 +129,7 @@ impl RepositoriesLoader {
     pub fn new(root_dir: impl AsRef<Path>, patches: Map<Str, SourceConfig>) -> Self {
         let root_dir = root_dir.as_ref();
         Self {
+            inputs: None,
             repositories: IdxVec::new(),
             sources: HashMap::new(),
             resolving: HashSet::new(),
@@ -201,7 +204,17 @@ impl RepositoriesLoader {
         let entry = match self.sources.entry(source_id.clone()) {
             Entry::Occupied(entry) => entry.into_mut(),
             Entry::Vacant(entry) => {
-                let source = Source::materialize(config.clone(), &self.root_dir, update)?;
+                let source = match (&config, &self.inputs) {
+                    (SourceConfig::Git(git), Some(session)) => {
+                        let dir = super::git::materialize_snapshot(session, git, &source_id)?;
+                        Source {
+                            id: source_id.clone(),
+                            config: config.clone(),
+                            dir,
+                        }
+                    }
+                    _ => Source::materialize(config.clone(), &self.root_dir, update)?,
+                };
                 let config_path = source.dir.join("rugix-repository.toml");
                 let config = load_config(&config_path)?;
                 entry.insert(RepositorySource {

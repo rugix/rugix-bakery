@@ -31,6 +31,7 @@ RUN apt-get -y update \
         fuse-overlayfs \
         git \
         gpg \
+        iproute2 \
         jq \
         libcap2-bin \
         mmdebstrap \
@@ -183,5 +184,7 @@ RUN if [ "$TARGETPLATFORM" = "linux/amd64" ]; then \
         echo "Unsupported platform ${TARGETPLATFORM}."; \
         exit 1; \
     fi
+
+RUN ln -s rugix-bakery /usr/local/bin/rugix-build
 
 ENTRYPOINT ["/usr/local/bin/rugix-bakery"]
