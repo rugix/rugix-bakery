@@ -11,16 +11,40 @@ use reportify::{whatever, ResultExt};
 use sha2::{Digest, Sha256};
 use sidex::types::Str;
 
-use crate::config::compliance::{FileInventory, FileRecord, MissingFile};
+use crate::config::compliance::{FileClaim, FileInventory, FileRecord, MissingFile};
 use crate::config::components::Inventory;
 use crate::rules::sources::packages;
 use crate::BakeryResult;
 
 #[derive(Default)]
 struct Claims {
-    owners: BTreeSet<Str>,
-    checksums: BTreeSet<String>,
+    owners: BTreeMap<(Str, Str, Option<Str>), BTreeSet<String>>,
     declared: bool,
+}
+
+impl Claims {
+    fn records(&self) -> sidex::types::Seq<FileClaim> {
+        self.owners
+            .iter()
+            .map(|((name, version, architecture), digests)| FileClaim {
+                name: name.clone(),
+                version: version.clone(),
+                architecture: architecture.clone(),
+                expected_md5: digests.iter().map(|s| s.as_str().into()).collect(),
+            })
+            .collect()
+    }
+
+    fn names(&self) -> sidex::types::Seq<Str> {
+        self.owners
+            .keys()
+            .map(|(name, _, _)| name.clone())
+            .collect()
+    }
+
+    fn checksums(&self) -> BTreeSet<String> {
+        self.owners.values().flatten().cloned().collect()
+    }
 }
 
 pub fn execute() -> BakeryResult<()> {
@@ -48,18 +72,22 @@ pub fn execute() -> BakeryResult<()> {
                 }
                 let key = physical(&root, relative)?;
                 let claim = claims.entry(key).or_default();
-                claim.owners.insert(entry.component.name.clone());
+                let c = &entry.component;
+                claim
+                    .owners
+                    .entry((c.name.clone(), c.version.clone(), c.architecture.clone()))
+                    .or_default();
                 claim.declared = true;
             }
         }
         walk(&root, tree, &mut claims, &mut result)?;
         for (path, claim) in claims {
-            if claim.declared || !claim.checksums.is_empty() {
+            if claim.declared || !claim.checksums().is_empty() {
                 result.missing.push(MissingFile {
                     path: display_path(tree, &path).into(),
                     tree: tree.into(),
-                    owners: claim.owners.into_iter().collect(),
-                    expected_md5: claim.checksums.into_iter().map(Into::into).collect(),
+                    owners: claim.names(),
+                    claims: claim.records(),
                 });
             }
         }
@@ -119,6 +147,11 @@ fn physical(root: &Path, path: &str) -> BakeryResult<String> {
 fn read_dpkg_file_claims(root: &Path) -> BakeryResult<BTreeMap<String, Claims>> {
     let mut claims = BTreeMap::<String, Claims>::new();
     for package in packages::installed(root)? {
+        let owner = (
+            package.name.clone(),
+            package.version.clone(),
+            Some(package.architecture.clone()),
+        );
         for suffix in ["list", "md5sums"] {
             let Some(contents) = read_info(root, &package.name, &package.architecture, suffix)?
             else {
@@ -130,13 +163,17 @@ fn read_dpkg_file_claims(root: &Path) -> BakeryResult<BTreeMap<String, Claims>> 
                         .entry(physical(root, line)?)
                         .or_default()
                         .owners
-                        .insert(package.name.clone());
+                        .entry(owner.clone())
+                        .or_default();
                 } else if let Some((hash, path)) = line.split_once("  ") {
                     let claim = claims
                         .entry(physical(root, path.trim_start_matches("./"))?)
                         .or_default();
-                    claim.owners.insert(package.name.clone());
-                    claim.checksums.insert(hash.to_owned());
+                    claim
+                        .owners
+                        .entry(owner.clone())
+                        .or_default()
+                        .insert(hash.to_owned());
                 }
             }
         }
@@ -196,16 +233,12 @@ fn walk(
                 size: metadata.len(),
                 sha256: None,
                 target: None,
-                owners: claim.owners.into_iter().collect(),
+                owners: claim.names(),
+                claims: claim.records(),
                 modified: None,
-                expected_md5: claim
-                    .checksums
-                    .iter()
-                    .map(|hash| hash.as_str().into())
-                    .collect(),
             };
             if metadata.is_file() {
-                let (hash, modified) = hash_and_check_file(&path, &claim.checksums)?;
+                let (hash, modified) = hash_and_check_file(&path, &claim.checksums())?;
                 record.sha256 = Some(hash.into());
                 record.modified = modified;
             } else if metadata.is_symlink() {
@@ -216,7 +249,7 @@ fn walk(
                         .ok_or_else(|| whatever!("non-UTF-8 symlink {path:?}"))?
                         .into(),
                 );
-                if !claim.checksums.is_empty() {
+                if !claim.checksums().is_empty() {
                     record.modified = Some(true);
                 }
             }

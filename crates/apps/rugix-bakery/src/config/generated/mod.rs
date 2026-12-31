@@ -3412,6 +3412,212 @@ pub mod compliance {
             ::sidex::serde::deserialize(deserializer)
         }
     }
+    #[doc = "One owner and the expected digest(s) supplied by that owner.\n"]
+    #[derive(Clone, Debug)]
+    pub struct FileClaim {
+        #[doc = ""]
+        pub name: ::sidex::types::Str,
+        #[doc = ""]
+        pub version: ::sidex::types::Str,
+        #[doc = ""]
+        pub architecture: ::std::option::Option<::sidex::types::Str>,
+        #[doc = ""]
+        pub expected_md5: ::sidex::types::Seq<::sidex::types::Str>,
+    }
+    #[automatically_derived]
+    impl ::sidex::Shaped for FileClaim {
+        const SHAPE: &'static ::sidex::Shape = &::sidex::Shape::new(
+            "::rugix_bakery::compliance::FileClaim",
+            ::sidex::shape::ShapeKind::Record(::sidex::shape::RecordShape::new(&[
+                ::sidex::shape::FieldShape::new(
+                    "name",
+                    ::sidex::shape::shape_of::<::sidex::types::Str>,
+                ),
+                ::sidex::shape::FieldShape::new(
+                    "version",
+                    ::sidex::shape::shape_of::<::sidex::types::Str>,
+                ),
+                ::sidex::shape::FieldShape::new(
+                    "architecture",
+                    ::sidex::shape::shape_of::<::sidex::types::Str>,
+                )
+                .optional(),
+                ::sidex::shape::FieldShape::new(
+                    "expected_md5",
+                    ::sidex::shape::shape_of::<::sidex::types::Seq<::sidex::types::Str>>,
+                )
+                .json_name("expectedMd5"),
+            ])),
+        )
+        .with_docs("One owner and the expected digest(s) supplied by that owner.\n");
+    }
+    #[automatically_derived]
+    impl ::sidex::Encode for FileClaim {
+        fn encode(&self) -> ::sidex::View<'_> {
+            ::sidex::View::Record(self)
+        }
+    }
+    #[automatically_derived]
+    #[allow(deprecated)]
+    impl ::sidex::encode::RecordView for FileClaim {
+        fn shape(&self) -> &'static ::sidex::Shape {
+            <Self as ::sidex::Shaped>::SHAPE
+        }
+        fn field(&self, index: usize) -> ::std::option::Option<::sidex::View<'_>> {
+            match index {
+                0usize => ::std::option::Option::Some(::sidex::Encode::encode(&self.name)),
+                1usize => ::std::option::Option::Some(::sidex::Encode::encode(&self.version)),
+                2usize => self
+                    .architecture
+                    .as_ref()
+                    .map(|value| ::sidex::Encode::encode(value)),
+                3usize => ::std::option::Option::Some(::sidex::Encode::encode(&self.expected_md5)),
+                _ => ::std::option::Option::None,
+            }
+        }
+    }
+    #[automatically_derived]
+    #[allow(deprecated)]
+    impl ::sidex::Decode for FileClaim {
+        fn decode(
+            decoder: &mut dyn ::sidex::Decoder,
+        ) -> ::std::result::Result<Self, ::sidex::DecodeError> {
+            let mut __field_0 = ::std::option::Option::<::sidex::types::Str>::None;
+            let mut __field_1 = ::std::option::Option::<::sidex::types::Str>::None;
+            let mut __field_2 = ::std::option::Option::<::sidex::types::Str>::None;
+            let mut __field_3 =
+                ::std::option::Option::<::sidex::types::Seq<::sidex::types::Str>>::None;
+            decoder.record(<Self as ::sidex::Shaped>::SHAPE, &mut |index, decoder| {
+                match index {
+                    0usize => {
+                        __field_0 = ::std::option::Option::Some(
+                            <::sidex::types::Str as ::sidex::Decode>::decode(decoder)?,
+                        )
+                    }
+                    1usize => {
+                        __field_1 = ::std::option::Option::Some(
+                            <::sidex::types::Str as ::sidex::Decode>::decode(decoder)?,
+                        )
+                    }
+                    2usize => {
+                        __field_2 = ::std::option::Option::Some(
+                            <::sidex::types::Str as ::sidex::Decode>::decode(decoder)?,
+                        )
+                    }
+                    3usize => {
+                        __field_3 = ::std::option::Option::Some(<::sidex::types::Seq<
+                            ::sidex::types::Str,
+                        > as ::sidex::Decode>::decode(
+                            decoder
+                        )?)
+                    }
+                    _ => {}
+                }
+                ::std::result::Result::Ok(())
+            })?;
+            ::std::result::Result::Ok(Self {
+                name: __field_0.ok_or_else(|| ::sidex::DecodeError::new("missing field `name`"))?,
+                version: __field_1
+                    .ok_or_else(|| ::sidex::DecodeError::new("missing field `version`"))?,
+                architecture: __field_2,
+                expected_md5: __field_3
+                    .ok_or_else(|| ::sidex::DecodeError::new("missing field `expectedMd5`"))?,
+            })
+        }
+    }
+    impl FileClaim {
+        #[doc = "Creates a new [`FileClaim`]."]
+        pub fn new(
+            name: impl ::std::convert::Into<::sidex::types::Str>,
+            version: impl ::std::convert::Into<::sidex::types::Str>,
+            expected_md5: ::sidex::types::Seq<::sidex::types::Str>,
+        ) -> Self {
+            Self {
+                name: name.into(),
+                version: version.into(),
+                expected_md5: expected_md5,
+                architecture: ::std::default::Default::default(),
+            }
+        }
+        #[doc = "Sets the value of `name`."]
+        pub fn set_name(
+            &mut self,
+            name: impl ::std::convert::Into<::sidex::types::Str>,
+        ) -> &mut Self {
+            self.name = name.into();
+            self
+        }
+        #[doc = "Sets the value of `name`."]
+        pub fn with_name(mut self, name: impl ::std::convert::Into<::sidex::types::Str>) -> Self {
+            self.name = name.into();
+            self
+        }
+        #[doc = "Sets the value of `version`."]
+        pub fn set_version(
+            &mut self,
+            version: impl ::std::convert::Into<::sidex::types::Str>,
+        ) -> &mut Self {
+            self.version = version.into();
+            self
+        }
+        #[doc = "Sets the value of `version`."]
+        pub fn with_version(
+            mut self,
+            version: impl ::std::convert::Into<::sidex::types::Str>,
+        ) -> Self {
+            self.version = version.into();
+            self
+        }
+        #[doc = "Sets the value of `architecture`."]
+        pub fn set_architecture(
+            &mut self,
+            architecture: ::std::option::Option<::sidex::types::Str>,
+        ) -> &mut Self {
+            self.architecture = architecture;
+            self
+        }
+        #[doc = "Sets the value of `architecture`."]
+        pub fn with_architecture(
+            mut self,
+            architecture: ::std::option::Option<::sidex::types::Str>,
+        ) -> Self {
+            self.architecture = architecture;
+            self
+        }
+        #[doc = "Sets the value of `expected_md5`."]
+        pub fn set_expected_md5(
+            &mut self,
+            expected_md5: ::sidex::types::Seq<::sidex::types::Str>,
+        ) -> &mut Self {
+            self.expected_md5 = expected_md5;
+            self
+        }
+        #[doc = "Sets the value of `expected_md5`."]
+        pub fn with_expected_md5(
+            mut self,
+            expected_md5: ::sidex::types::Seq<::sidex::types::Str>,
+        ) -> Self {
+            self.expected_md5 = expected_md5;
+            self
+        }
+    }
+    #[automatically_derived]
+    impl ::serde::Serialize for FileClaim {
+        fn serialize<__S: ::serde::Serializer>(
+            &self,
+            serializer: __S,
+        ) -> ::std::result::Result<__S::Ok, __S::Error> {
+            ::sidex::serde::serialize(self, serializer)
+        }
+    }
+    #[automatically_derived]
+    impl<'de> ::serde::Deserialize<'de> for FileClaim {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            deserializer: __D,
+        ) -> ::std::result::Result<Self, __D::Error> {
+            ::sidex::serde::deserialize(deserializer)
+        }
+    }
     #[doc = ""]
     #[derive(Clone, Debug)]
     pub struct MissingFile {
@@ -3422,7 +3628,7 @@ pub mod compliance {
         #[doc = ""]
         pub owners: ::sidex::types::Seq<::sidex::types::Str>,
         #[doc = ""]
-        pub expected_md5: ::sidex::types::Seq<::sidex::types::Str>,
+        pub claims: ::sidex::types::Seq<FileClaim>,
     }
     #[automatically_derived]
     impl ::sidex::Shaped for MissingFile {
@@ -3442,10 +3648,9 @@ pub mod compliance {
                     ::sidex::shape::shape_of::<::sidex::types::Seq<::sidex::types::Str>>,
                 ),
                 ::sidex::shape::FieldShape::new(
-                    "expected_md5",
-                    ::sidex::shape::shape_of::<::sidex::types::Seq<::sidex::types::Str>>,
-                )
-                .json_name("expectedMd5"),
+                    "claims",
+                    ::sidex::shape::shape_of::<::sidex::types::Seq<FileClaim>>,
+                ),
             ])),
         );
     }
@@ -3466,7 +3671,7 @@ pub mod compliance {
                 0usize => ::std::option::Option::Some(::sidex::Encode::encode(&self.path)),
                 1usize => ::std::option::Option::Some(::sidex::Encode::encode(&self.tree)),
                 2usize => ::std::option::Option::Some(::sidex::Encode::encode(&self.owners)),
-                3usize => ::std::option::Option::Some(::sidex::Encode::encode(&self.expected_md5)),
+                3usize => ::std::option::Option::Some(::sidex::Encode::encode(&self.claims)),
                 _ => ::std::option::Option::None,
             }
         }
@@ -3481,8 +3686,7 @@ pub mod compliance {
             let mut __field_1 = ::std::option::Option::<::sidex::types::Str>::None;
             let mut __field_2 =
                 ::std::option::Option::<::sidex::types::Seq<::sidex::types::Str>>::None;
-            let mut __field_3 =
-                ::std::option::Option::<::sidex::types::Seq<::sidex::types::Str>>::None;
+            let mut __field_3 = ::std::option::Option::<::sidex::types::Seq<FileClaim>>::None;
             decoder.record(<Self as ::sidex::Shaped>::SHAPE, &mut |index, decoder| {
                 match index {
                     0usize => {
@@ -3503,11 +3707,9 @@ pub mod compliance {
                         )?)
                     }
                     3usize => {
-                        __field_3 = ::std::option::Option::Some(<::sidex::types::Seq<
-                            ::sidex::types::Str,
-                        > as ::sidex::Decode>::decode(
-                            decoder
-                        )?)
+                        __field_3 = ::std::option::Option::Some(
+                            <::sidex::types::Seq<FileClaim> as ::sidex::Decode>::decode(decoder)?,
+                        )
                     }
                     _ => {}
                 }
@@ -3518,8 +3720,8 @@ pub mod compliance {
                 tree: __field_1.ok_or_else(|| ::sidex::DecodeError::new("missing field `tree`"))?,
                 owners: __field_2
                     .ok_or_else(|| ::sidex::DecodeError::new("missing field `owners`"))?,
-                expected_md5: __field_3
-                    .ok_or_else(|| ::sidex::DecodeError::new("missing field `expectedMd5`"))?,
+                claims: __field_3
+                    .ok_or_else(|| ::sidex::DecodeError::new("missing field `claims`"))?,
             })
         }
     }
@@ -3529,13 +3731,13 @@ pub mod compliance {
             path: impl ::std::convert::Into<::sidex::types::Str>,
             tree: impl ::std::convert::Into<::sidex::types::Str>,
             owners: ::sidex::types::Seq<::sidex::types::Str>,
-            expected_md5: ::sidex::types::Seq<::sidex::types::Str>,
+            claims: ::sidex::types::Seq<FileClaim>,
         ) -> Self {
             Self {
                 path: path.into(),
                 tree: tree.into(),
                 owners: owners,
-                expected_md5: expected_md5,
+                claims: claims,
             }
         }
         #[doc = "Sets the value of `path`."]
@@ -3577,20 +3779,14 @@ pub mod compliance {
             self.owners = owners;
             self
         }
-        #[doc = "Sets the value of `expected_md5`."]
-        pub fn set_expected_md5(
-            &mut self,
-            expected_md5: ::sidex::types::Seq<::sidex::types::Str>,
-        ) -> &mut Self {
-            self.expected_md5 = expected_md5;
+        #[doc = "Sets the value of `claims`."]
+        pub fn set_claims(&mut self, claims: ::sidex::types::Seq<FileClaim>) -> &mut Self {
+            self.claims = claims;
             self
         }
-        #[doc = "Sets the value of `expected_md5`."]
-        pub fn with_expected_md5(
-            mut self,
-            expected_md5: ::sidex::types::Seq<::sidex::types::Str>,
-        ) -> Self {
-            self.expected_md5 = expected_md5;
+        #[doc = "Sets the value of `claims`."]
+        pub fn with_claims(mut self, claims: ::sidex::types::Seq<FileClaim>) -> Self {
+            self.claims = claims;
             self
         }
     }
@@ -3631,7 +3827,7 @@ pub mod compliance {
         #[doc = "Present if the package supplies an MD5 checksum.\n"]
         pub modified: ::std::option::Option<bool>,
         #[doc = ""]
-        pub expected_md5: ::sidex::types::Seq<::sidex::types::Str>,
+        pub claims: ::sidex::types::Seq<FileClaim>,
     }
     #[automatically_derived]
     impl ::sidex::Shaped for FileRecord {
@@ -3666,10 +3862,9 @@ pub mod compliance {
                     .with_docs("Present if the package supplies an MD5 checksum.\n")
                     .optional(),
                 ::sidex::shape::FieldShape::new(
-                    "expected_md5",
-                    ::sidex::shape::shape_of::<::sidex::types::Seq<::sidex::types::Str>>,
-                )
-                .json_name("expectedMd5"),
+                    "claims",
+                    ::sidex::shape::shape_of::<::sidex::types::Seq<FileClaim>>,
+                ),
             ])),
         );
     }
@@ -3704,7 +3899,7 @@ pub mod compliance {
                     .modified
                     .as_ref()
                     .map(|value| ::sidex::Encode::encode(value)),
-                8usize => ::std::option::Option::Some(::sidex::Encode::encode(&self.expected_md5)),
+                8usize => ::std::option::Option::Some(::sidex::Encode::encode(&self.claims)),
                 _ => ::std::option::Option::None,
             }
         }
@@ -3724,8 +3919,7 @@ pub mod compliance {
             let mut __field_6 =
                 ::std::option::Option::<::sidex::types::Seq<::sidex::types::Str>>::None;
             let mut __field_7 = ::std::option::Option::<bool>::None;
-            let mut __field_8 =
-                ::std::option::Option::<::sidex::types::Seq<::sidex::types::Str>>::None;
+            let mut __field_8 = ::std::option::Option::<::sidex::types::Seq<FileClaim>>::None;
             decoder.record(<Self as ::sidex::Shaped>::SHAPE, &mut |index, decoder| {
                 match index {
                     0usize => {
@@ -3768,11 +3962,9 @@ pub mod compliance {
                             ::std::option::Option::Some(<bool as ::sidex::Decode>::decode(decoder)?)
                     }
                     8usize => {
-                        __field_8 = ::std::option::Option::Some(<::sidex::types::Seq<
-                            ::sidex::types::Str,
-                        > as ::sidex::Decode>::decode(
-                            decoder
-                        )?)
+                        __field_8 = ::std::option::Option::Some(
+                            <::sidex::types::Seq<FileClaim> as ::sidex::Decode>::decode(decoder)?,
+                        )
                     }
                     _ => {}
                 }
@@ -3788,8 +3980,8 @@ pub mod compliance {
                 owners: __field_6
                     .ok_or_else(|| ::sidex::DecodeError::new("missing field `owners`"))?,
                 modified: __field_7,
-                expected_md5: __field_8
-                    .ok_or_else(|| ::sidex::DecodeError::new("missing field `expectedMd5`"))?,
+                claims: __field_8
+                    .ok_or_else(|| ::sidex::DecodeError::new("missing field `claims`"))?,
             })
         }
     }
@@ -3801,7 +3993,7 @@ pub mod compliance {
             mode: u32,
             size: u64,
             owners: ::sidex::types::Seq<::sidex::types::Str>,
-            expected_md5: ::sidex::types::Seq<::sidex::types::Str>,
+            claims: ::sidex::types::Seq<FileClaim>,
         ) -> Self {
             Self {
                 path: path.into(),
@@ -3809,7 +4001,7 @@ pub mod compliance {
                 mode: mode,
                 size: size,
                 owners: owners,
-                expected_md5: expected_md5,
+                claims: claims,
                 sha256: ::std::default::Default::default(),
                 target: ::std::default::Default::default(),
                 modified: ::std::default::Default::default(),
@@ -3910,20 +4102,14 @@ pub mod compliance {
             self.modified = modified;
             self
         }
-        #[doc = "Sets the value of `expected_md5`."]
-        pub fn set_expected_md5(
-            &mut self,
-            expected_md5: ::sidex::types::Seq<::sidex::types::Str>,
-        ) -> &mut Self {
-            self.expected_md5 = expected_md5;
+        #[doc = "Sets the value of `claims`."]
+        pub fn set_claims(&mut self, claims: ::sidex::types::Seq<FileClaim>) -> &mut Self {
+            self.claims = claims;
             self
         }
-        #[doc = "Sets the value of `expected_md5`."]
-        pub fn with_expected_md5(
-            mut self,
-            expected_md5: ::sidex::types::Seq<::sidex::types::Str>,
-        ) -> Self {
-            self.expected_md5 = expected_md5;
+        #[doc = "Sets the value of `claims`."]
+        pub fn with_claims(mut self, claims: ::sidex::types::Seq<FileClaim>) -> Self {
+            self.claims = claims;
             self
         }
     }

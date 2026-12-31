@@ -23,6 +23,10 @@ See [component declarations](../components/README.md).
 
 ## Choose a Policy
 
+A finding identifies a gap or inconsistency in the evidence. A file's owner
+is the package or declared component that claims it. Removing documentation
+can produce `missing-file` findings for paths still in package checksum lists.
+
 | Finding codes | What to check |
 | --- | --- |
 | `unknown-license`, `missing-notice` | License conclusions, notices and shared license texts |

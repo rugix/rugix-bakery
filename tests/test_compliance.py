@@ -359,6 +359,8 @@ echo 'd41d8cd98f00b204e9800998ecf8427e  usr/bin/removed' >>var/lib/dpkg/info/app
     files = json.loads((output / "files.json").read_bytes())["files"]
     owners = {f["tree"]: f["owners"] for f in files if f["path"] == "/boot/start"}
     assert owners == {"rootfs": ["app"], "boot": []}
+    assert "missing-sbom" not in findings
+    assert "unexpected-sbom" not in findings
     assert "missing-notice" in findings
     assert "source-exemption" in findings
     html = (output / "compliance.html").read_text()
@@ -391,6 +393,23 @@ echo 'd41d8cd98f00b204e9800998ecf8427e  usr/bin/removed' >>var/lib/dpkg/info/app
     changed = {f["code"]: f for f in revised["findings"]}
     for code in ("missing-file", "modified-file"):
         assert changed[code]["evidence"] != findings[code]["evidence"]
+    # Move the same checksum to another installed architecture.
+    status = project / "recipes/base/status"
+    status.write_text(
+        status.read_text()
+        + "Package: app\nStatus: install ok installed\nArchitecture: armhf\nVersion: 1.0\n\n"
+    )
+    with step.open("a") as script:
+        script.write("cd var/lib/dpkg/info\nmv app.md5sums app:amd64.md5sums\n")
+    env_project.run(bake)
+    amd64 = json.loads((output / "compliance.json").read_bytes())
+    step.write_text(step.read_text().replace("app:amd64.md5sums", "app:armhf.md5sums"))
+    env_project.run(bake)
+    armhf = json.loads((output / "compliance.json").read_bytes())
+    for code in ("missing-file", "modified-file"):
+        assert next(
+            f["evidence"] for f in amd64["findings"] if f["code"] == code
+        ) != next(f["evidence"] for f in armhf["findings"] if f["code"] == code)
     step.write_text(step.read_text().replace("payload", "updated payload"))
     with pytest.raises(subprocess.CalledProcessError):
         env_project.run(bake)

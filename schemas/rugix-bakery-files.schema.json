@@ -29,6 +29,33 @@
   ],
   "unevaluatedProperties": false,
   "$defs": {
+    "rugix_bakery.compliance.FileClaim": {
+      "type": "object",
+      "description": "One owner and the expected digest(s) supplied by that owner.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "architecture": {
+          "type": "string"
+        },
+        "expectedMd5": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "expectedMd5"
+      ],
+      "unevaluatedProperties": false
+    },
     "rugix_bakery.compliance.FileRecord": {
       "type": "object",
       "properties": {
@@ -68,10 +95,10 @@
         "modified": {
           "type": "boolean"
         },
-        "expectedMd5": {
+        "claims": {
           "type": "array",
           "items": {
-            "type": "string"
+            "$ref": "#/$defs/rugix_bakery.compliance.FileClaim"
           }
         }
       },
@@ -81,7 +108,7 @@
         "mode",
         "size",
         "owners",
-        "expectedMd5"
+        "claims"
       ],
       "unevaluatedProperties": false
     },
@@ -100,10 +127,10 @@
             "type": "string"
           }
         },
-        "expectedMd5": {
+        "claims": {
           "type": "array",
           "items": {
-            "type": "string"
+            "$ref": "#/$defs/rugix_bakery.compliance.FileClaim"
           }
         }
       },
@@ -111,7 +138,7 @@
         "path",
         "tree",
         "owners",
-        "expectedMd5"
+        "claims"
       ],
       "unevaluatedProperties": false
     }

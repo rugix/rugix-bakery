@@ -56,7 +56,7 @@ pub fn assess(dir: &Path, policy: ComplianceConfig) -> BakeryResult<ComplianceRe
     };
     let distribution = check_components(&mut findings, &inventory, &licenses, &sources, &files)?;
     check_sboms(&mut findings, &inventory, dir)?;
-    check_files(&mut findings, &files, &inventory)?;
+    check_files(&mut findings, &files)?;
     for review in policy.reviews.iter().flatten() {
         if !findings.items.iter().any(|f| {
             f.review
@@ -359,39 +359,19 @@ fn check_sboms(findings: &mut Findings, inventory: &Inventory, dir: &Path) -> Ba
     Ok(())
 }
 
-fn check_files(
-    findings: &mut Findings,
-    files: &FileInventory,
-    inventory: &Inventory,
-) -> BakeryResult<()> {
-    let mut identities = BTreeMap::<&Str, Vec<_>>::new();
-    for entry in &inventory.components {
-        let c = &entry.component;
-        identities
-            .entry(&c.name)
-            .or_default()
-            .push((&c.version, &c.architecture, &c.purl));
-    }
-    let owners_for = |names: &[Str]| {
-        names
-            .iter()
-            .filter_map(|name| identities.get(name))
-            .collect::<Vec<_>>()
-    };
+fn check_files(findings: &mut Findings, files: &FileInventory) -> BakeryResult<()> {
     for file in &files.missing {
-        let owners = owners_for(&file.owners);
         let detail = format!(
             "Missing from {}. Claimed by {}",
             file.tree,
             file.owners.join(", ")
         );
-        findings.add("missing-file", &file.path, "", &detail, &(file, owners))?;
+        findings.add("missing-file", &file.path, "", &detail, file)?;
     }
     for file in &files.files {
         let path = file.path.as_str();
         let version = file.sha256.as_deref().unwrap_or("");
         let owners = file.owners.join(", ");
-        let evidence = (file, owners_for(&file.owners));
         if file.owners.is_empty() {
             if file.tree != "rootfs" || path.contains("/firmware/") || path.starts_with("/boot/") {
                 findings.add(
@@ -399,7 +379,7 @@ fn check_files(
                     path,
                     version,
                     "No owner for boot or firmware file",
-                    &evidence,
+                    file,
                 )?;
             } else if file.target.is_none()
                 && (file.mode & 0o111 != 0 || path.ends_with(".so") || path.contains(".so."))
@@ -409,22 +389,22 @@ fn check_files(
                     path,
                     version,
                     "No owner for executable or library",
-                    &evidence,
+                    file,
                 )?;
             }
         }
         if file.owners.len() > 1 {
-            findings.add("multiple-owners", path, version, &owners, &evidence)?;
+            findings.add("multiple-owners", path, version, &owners, file)?;
         }
         if file.modified == Some(true) {
-            findings.add("modified-file", path, version, &owners, &evidence)?;
+            findings.add("modified-file", path, version, &owners, file)?;
         } else if file.modified.is_none() && file.target.is_none() && !file.owners.is_empty() {
             findings.add(
                 "unverified-file",
                 path,
                 version,
                 "No independent package checksum",
-                &evidence,
+                file,
             )?;
         }
     }
@@ -478,7 +458,7 @@ mod tests {
         };
         check_sboms(&mut findings, &inventory, dir.path()).unwrap();
         assert_eq!(findings.items.len(), 8);
-        for pair in findings.items.chunks_exact(2) {
+        for pair in findings.items.as_chunks::<2>().0 {
             assert_eq!(pair[0].code, "missing-sbom");
             assert_eq!(pair[1].code, "unexpected-sbom");
         }

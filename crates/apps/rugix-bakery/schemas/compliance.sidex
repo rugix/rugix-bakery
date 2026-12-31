@@ -35,11 +35,19 @@ record FileInventory {
     missing: [MissingFile],
 }
 
+/// One owner and the expected digest(s) supplied by that owner.
+record FileClaim {
+    name: string,
+    version: string,
+    architecture?: string,
+    expected_md5: [string],
+}
+
 record MissingFile {
     path: string,
     tree: string,
     owners: [string],
-    expected_md5: [string],
+    claims: [FileClaim],
 }
 
 record FileRecord {
@@ -52,7 +60,7 @@ record FileRecord {
     owners: [string],
     /// Present if the package supplies an MD5 checksum.
     modified?: bool,
-    expected_md5: [string],
+    claims: [FileClaim],
 }
 
 record ComplianceReport {
