@@ -26,6 +26,20 @@
   "required": [],
   "unevaluatedProperties": false,
   "$defs": {
+    "rugix_bakery.components.InventoryConfig": {
+      "type": "object",
+      "description": "Collect component declarations from a layer and any additional rule outputs.",
+      "properties": {
+        "inputs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rugix_bakery.rules.ArtifactSource"
+          }
+        }
+      },
+      "required": [],
+      "unevaluatedProperties": false
+    },
     "rugix_bakery.foreign.ChunkerAlgorithm": {
       "type": "string",
       "description": "Bundle payload chunking algorithm, as defined by rugix-bundle."
@@ -497,6 +511,30 @@
         }
       ]
     },
+    "rugix_bakery.sources.SourceExemption": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/rugix_bakery.sources.SourceKind"
+        },
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "name",
+        "version",
+        "reason"
+      ],
+      "unevaluatedProperties": false
+    },
     "rugix_bakery.sources.SourceExemptions": {
       "type": "object",
       "description": "Reasons for leaving out sources, by the names of the sources.\n\nThe manifest of the archive records the reasons.",
@@ -512,15 +550,35 @@
           "additionalProperties": {
             "type": "string"
           }
+        },
+        "declared": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
         }
       },
       "required": [],
       "unevaluatedProperties": false
     },
+    "rugix_bakery.sources.SourceKind": {
+      "enum": [
+        "debian",
+        "bakery",
+        "declared"
+      ],
+      "description": "Origin of a source package or component."
+    },
     "rugix_bakery.sources.SourcesConfig": {
       "type": "object",
       "description": "Selection of the sources in a source archive.",
       "properties": {
+        "reviewed": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rugix_bakery.sources.SourceExemption"
+          }
+        },
         "exemptions": {
           "$ref": "#/$defs/rugix_bakery.sources.SourceExemptions"
         }
@@ -571,6 +629,9 @@
     "rugix_bakery.systems.SystemConfig": {
       "type": "object",
       "properties": {
+        "components": {
+          "$ref": "#/$defs/rugix_bakery.components.InventoryConfig"
+        },
         "layer": {
           "type": "string"
         },

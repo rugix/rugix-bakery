@@ -112,6 +112,9 @@
             "type": {
               "const": "exempt"
             },
+            "versioned": {
+              "type": "boolean"
+            },
             "reason": {
               "type": "string"
             }
@@ -177,7 +180,8 @@
     "rugix_bakery.sources.SourceKind": {
       "enum": [
         "debian",
-        "bakery"
+        "bakery",
+        "declared"
       ],
       "description": "Origin of a source package or component."
     }
