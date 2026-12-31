@@ -19,6 +19,8 @@ struct Document {
 
 #[derive(Deserialize)]
 struct Package {
+    #[serde(rename = "SPDXID")]
+    spdx_id: Option<String>,
     #[serde(rename = "type")]
     kind: Option<String>,
     group: Option<String>,
@@ -79,6 +81,13 @@ pub fn read(path: &Path) -> BakeryResult<Vec<Component>> {
     let mut components = Vec::new();
     while let Some(package) = pending.pop() {
         pending.extend(package.components);
+        if package
+            .spdx_id
+            .as_deref()
+            .is_some_and(|id| id.starts_with("SPDXRef-DocumentRoot-Directory-"))
+        {
+            continue;
+        }
         if matches!(package.kind.as_deref(), Some("file" | "operating-system")) {
             continue;
         }

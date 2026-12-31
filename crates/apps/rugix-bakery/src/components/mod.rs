@@ -28,13 +28,32 @@ pub fn register_static(
     Ok(())
 }
 
+/// Debian's distro qualifier describes the scanning environment. Ignore
+/// that qualifier for dependency lookup and retain the other qualifiers.
+pub fn reference_key(value: &str) -> String {
+    if value.starts_with("pkg:deb/") {
+        if let Some((name, query)) = value.split_once('?') {
+            let mut fields: Vec<_> = query
+                .split('&')
+                .filter(|field| !field.starts_with("distro="))
+                .collect();
+            fields.sort_unstable();
+            if fields.is_empty() {
+                return name.to_owned();
+            }
+            return format!("{name}?{}", fields.join("&"));
+        }
+    }
+    value.to_owned()
+}
+
 pub fn references(component: &Component) -> impl Iterator<Item = String> + '_ {
     [
         component.name.to_string(),
         format!("{}@{}", component.name, component.version),
     ]
     .into_iter()
-    .chain(component.purl.iter().map(ToString::to_string))
+    .chain(component.purl.iter().map(|p| reference_key(p)))
 }
 
 pub fn reference(component: &Component) -> String {

@@ -244,7 +244,9 @@ fn extend(
             None => name.to_owned(),
         };
         let key = (
-            name,
+            item.package_url()?
+                .map(|p| crate::components::reference_key(&p))
+                .unwrap_or(name),
             item.string(version).unwrap_or("NOASSERTION").to_owned(),
         );
         by_identity.entry(key).or_insert_with(Vec::new).push(index);
@@ -254,7 +256,13 @@ fn extend(
     let mut links = Vec::new();
     for (index, entry) in inventory.components.iter().enumerate() {
         let c = &entry.component;
-        let key = (c.name.to_string(), c.version.to_string());
+        let key = (
+            c.purl
+                .as_deref()
+                .map(crate::components::reference_key)
+                .unwrap_or_else(|| c.name.to_string()),
+            c.version.to_string(),
+        );
         let existing = find_package(&packages, by_identity.get_mut(&key), Identity::entry(entry))?;
         if c.distribution
             .is_some_and(|d| d != Distribution::Both && d != target)
@@ -318,7 +326,10 @@ fn extend(
     for (id, names) in links {
         let targets: Vec<_> = names
             .iter()
-            .filter_map(|name| refs.get(name.as_str())?.as_deref())
+            .filter_map(|name| {
+                refs.get(&crate::components::reference_key(name))?
+                    .as_deref()
+            })
             .collect();
         match format {
             Format::Spdx => {

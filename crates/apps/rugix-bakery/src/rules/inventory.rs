@@ -115,10 +115,11 @@ pub fn scan(inventory: &mut Inventory, path: &Path) -> BakeryResult<()> {
     }
     for entry in &inventory.components {
         for name in entry.component.dependencies.iter().flatten() {
+            let normalized = components::reference_key(name);
             if inventory
                 .components
                 .iter()
-                .filter(|e| components::references(&e.component).any(|key| key == name.as_str()))
+                .filter(|e| components::references(&e.component).any(|key| key == normalized))
                 .count()
                 != 1
             {
@@ -168,7 +169,7 @@ impl<'a> Identity<'a> {
     }
 
     pub fn matches(self, other: Self) -> bool {
-        if self.name != other.name || self.version != other.version {
+        if self.version != other.version {
             return false;
         }
         if self.debian && other.purl.is_some_and(|p| !p.starts_with("pkg:deb/"))
@@ -182,16 +183,8 @@ impl<'a> Identity<'a> {
             }
         }
         match (self.purl, other.purl) {
-            (Some(a), Some(b)) if a.starts_with("pkg:deb/") && b.starts_with("pkg:deb/") => {
-                let qualifiers = |value: &'a str| {
-                    value
-                        .split(['?', '&'])
-                        .filter(|p| !p.starts_with("distro="))
-                };
-                qualifiers(a).eq(qualifiers(b))
-            }
-            (Some(a), Some(b)) => a == b,
-            _ => true,
+            (Some(a), Some(b)) => components::reference_key(a) == components::reference_key(b),
+            _ => self.name == other.name,
         }
     }
 }
@@ -237,11 +230,13 @@ fn merge(inventory: &mut Inventory, entry: Entry, scanner: bool) {
             old.distribution = Some(Distribution::Both);
         }
     }
+    if old.purl.is_none() || scanner && new.purl.is_some() {
+        old.purl = new.purl.clone();
+    }
     for (field, left, right) in [
         ("architecture", &mut old.architecture, &new.architecture),
         ("package", &mut old.package, &new.package),
         ("license", &mut old.license, &new.license),
-        ("purl", &mut old.purl, &new.purl),
         ("supplier", &mut old.supplier, &new.supplier),
         ("homepage", &mut old.homepage, &new.homepage),
         ("source", &mut old.source_url, &new.source_url),

@@ -52,7 +52,7 @@ rugix-build component add controller --version "$version" \
 ```
 
 Here, `source` names a file already acquired with `rugix-build lock` or
-`rugix-build record` in the same recipe or rule. Without `--lock` or `--frozen`,
+`rugix-build record` in the same recipe or rule. When building without an input lockfile,
 replace the two commands with the following.
 
 ```sh

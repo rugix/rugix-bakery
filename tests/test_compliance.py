@@ -146,11 +146,13 @@ notice = "Redistribution permitted"
     )
     (recipe / "second.cdx.json").write_text(
         '{"bomFormat":"CycloneDX","components":['
+        '{"name":"shared","version":"1","type":"library","purl":"pkg:deb/debian/shared@1?distro=bookworm"},'
         '{"name":"second","version":"5","type":"library"}]}'
     )
     (recipe / "extra").write_text("Additional attribution")
     (recipe / "debian.cdx.json").write_text(
         '{"bomFormat":"CycloneDX","components":['
+        '{"name":"shared","version":"1","type":"library","purl":"pkg:deb/debian/shared@1?distro=trixie"},'
         '{"name":"child","version":"5","type":"library"},'
         '{"name":"legacy","version":"1.0","type":"library"}]}'
     )
@@ -161,7 +163,7 @@ rugix-build component add vendor-copy --package copy --version 1.0 --image-only 
 rugix-build component add vendor-copy --package legacy --version 1.0 --sbom "$RECIPE_DIR/second.cdx.json"
 rugix-build component add upstream --package app --version 1.0 --license MIT \
     --source "$RECIPE_DIR/source" --image-only
-rugix-build component add custom --version 1 --image-only --source "$RECIPE_DIR/source" --notice "$RECIPE_DIR/extra"
+rugix-build component add custom --version 1 --image-only --notice "$RECIPE_DIR/extra"
 """
         )
     for _ in range(2):
@@ -169,6 +171,7 @@ rugix-build component add custom --version 1 --image-only --source "$RECIPE_DIR/
         inventory = json.loads((output / "components.json").read_bytes())
         names = [e["component"]["name"] for e in inventory["components"]]
         assert names.count("app") == 1
+        assert names.count("shared") == 1
         child = next(
             e for e in inventory["components"] if e["component"]["name"] == "child"
         )
@@ -211,6 +214,19 @@ rugix-build component add custom --version 1 --image-only --source "$RECIPE_DIR/
                 if artifact == "sbom":
                     id_key = "SPDXID" if fmt == "spdx" else "bom-ref"
                     ids = {p["name"]: p[id_key] for p in sbom[key]}
+                    for parent in ("copy", "legacy"):
+                        if fmt == "spdx":
+                            assert any(
+                                r["spdxElementId"] == ids[parent]
+                                and r["relatedSpdxElement"] == ids["shared"]
+                                for r in sbom["relationships"]
+                            )
+                        else:
+                            assert any(
+                                r["ref"] == ids[parent]
+                                and ids["shared"] in r["dependsOn"]
+                                for r in sbom["dependencies"]
+                            )
                     if fmt == "spdx":
                         assert any(
                             r["spdxElementId"] == ids["copy"]
