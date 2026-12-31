@@ -417,6 +417,12 @@ fn apply_recipes(
         );
 
         let scope = crate::inputs::scope(project.dir(), &recipe.path, "recipe");
+        crate::components::register_static(
+            recipe.config.components.as_deref(),
+            &recipe.path,
+            &layer_ctx.build_dir.join("evidence/components"),
+            &scope,
+        )?;
         for step in &recipe.steps {
             info!("    - {}", step.filename);
             match &step.kind {
@@ -493,6 +499,7 @@ fn apply_recipes(
                         RUGIX_ROOT_DIR = "/",
                         RUGIX_PROJECT_DIR = "/run/rugix/bakery/project",
                         RUGIX_ARCH = arch.as_str(),
+                        RUGIX_COMPONENT_ORIGIN = &scope,
                         RUGIX_REBUILD_IF_CHANGED = Path::new("/run/rugix/bakery/project").join(&layer_ctx.registrations),
                         LAYER_REBUILD_IF_CHANGED = Path::new("/run/rugix/bakery/project").join(&layer_ctx.registrations),
                         RECIPE_INPUTS_DIR = "/run/rugix/bakery/recipe-inputs",
@@ -503,7 +510,22 @@ fn apply_recipes(
                         LANG = "C.UTF-8",
                         LANGUAGE = "C",
                     };
-                    if project.inputs.is_some() {
+                    let helper_dir;
+                    let _helper_mount;
+                    if project.inputs.is_none() {
+                        helper_dir = tempdir().whatever("unable to stage recipe helper")?;
+                        fs::copy(
+                            std::env::current_exe().whatever("unable to locate recipe helper")?,
+                            helper_dir.path().join("rugix-build"),
+                        )
+                        .whatever("unable to copy recipe helper")?;
+                        let bin = root_dir_path.join("run/rugix/bakery/bin");
+                        fs::create_dir_all(&bin)
+                            .whatever("unable to create recipe helper directory")?;
+                        _helper_mount = Mounted::bind(helper_dir.path(), bin)
+                            .whatever("unable to mount recipe helper")?;
+                        vars.set("PATH","/run/rugix/bakery/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin");
+                    } else {
                         vars.set("RUGIX_INPUTS", crate::inputs::MOUNT);
                         vars.set("RUGIX_INPUT_SCOPE", &scope);
                         vars.set("APT_CONFIG", "/run/rugix/bakery/inputs/apt.conf");
@@ -535,6 +557,7 @@ fn apply_recipes(
                         RUGIX_CACHE_DIR = Path::new("/run/rugix/bakery/cache").join(project.local_id().as_str()),
                         RUGIX_PROJECT_DIR = project.dir(),
                         RUGIX_ARCH = arch.as_str(),
+                        RUGIX_COMPONENT_ORIGIN = &scope,
                         RUGIX_REBUILD_IF_CHANGED = project.dir().join(&layer_ctx.registrations),
                         LAYER_REBUILD_IF_CHANGED = project.dir().join(&layer_ctx.registrations),
                         RECIPE_INPUTS_DIR = input_dir.path(),

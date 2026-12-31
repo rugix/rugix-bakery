@@ -1,0 +1,104 @@
+//! Read the shared package metadata from SPDX 2 and CycloneDX JSON.
+
+use reportify::bail;
+use serde::Deserialize;
+use std::path::Path;
+
+use crate::config::components::Component;
+use crate::BakeryResult;
+
+#[derive(Deserialize)]
+struct Document {
+    #[serde(rename = "spdxVersion")]
+    spdx_version: Option<String>,
+    #[serde(rename = "bomFormat")]
+    bom_format: Option<String>,
+    packages: Option<Vec<Package>>,
+    components: Option<Vec<Package>>,
+}
+
+#[derive(Deserialize)]
+struct Package {
+    name: String,
+    #[serde(alias = "versionInfo")]
+    version: Option<String>,
+    purl: Option<String>,
+    #[serde(rename = "externalRefs", default)]
+    references: Vec<Reference>,
+    #[serde(rename = "licenseConcluded")]
+    concluded: Option<String>,
+    #[serde(rename = "licenseDeclared")]
+    declared: Option<String>,
+    #[serde(default)]
+    licenses: Vec<License>,
+    #[serde(default)]
+    components: Vec<Package>,
+}
+
+#[derive(Deserialize)]
+struct Reference {
+    #[serde(rename = "referenceType")]
+    kind: String,
+    #[serde(rename = "referenceLocator")]
+    locator: String,
+}
+
+#[derive(Deserialize)]
+struct License {
+    expression: Option<String>,
+    license: Option<Identifier>,
+}
+#[derive(Deserialize)]
+struct Identifier {
+    id: Option<String>,
+}
+
+pub fn read(path: &Path) -> BakeryResult<Vec<Component>> {
+    let doc: Document = crate::config::load_json(path)?;
+    let mut pending = if doc
+        .spdx_version
+        .is_some_and(|version| version.starts_with("SPDX-2."))
+    {
+        doc.packages.unwrap_or_default()
+    } else if doc.bom_format.as_deref() == Some("CycloneDX") {
+        doc.components.unwrap_or_default()
+    } else {
+        bail!("expected an SPDX 2 or CycloneDX JSON document at {path:?}");
+    };
+    let mut components = Vec::new();
+    while let Some(package) = pending.pop() {
+        pending.extend(package.components);
+        let mut component = Component::new(
+            package.name,
+            package.version.unwrap_or_else(|| "NOASSERTION".into()),
+        );
+        component.purl = package
+            .purl
+            .or_else(|| {
+                package
+                    .references
+                    .into_iter()
+                    .find(|r| r.kind == "purl")
+                    .map(|r| r.locator)
+            })
+            .map(Into::into);
+        let expression = match &package.licenses[..] {
+            [single] => single
+                .expression
+                .as_ref()
+                .or_else(|| single.license.as_ref()?.id.as_ref()),
+            _ => None,
+        };
+        component.license = [
+            package.concluded.as_ref(),
+            package.declared.as_ref(),
+            expression,
+        ]
+        .into_iter()
+        .flatten()
+        .find(|value| spdx::Expression::parse(value).is_ok())
+        .map(|value| value.as_str().into());
+        components.push(component);
+    }
+    Ok(components)
+}
