@@ -5,6 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use reportify::{bail, ResultExt};
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::config::components::{Component, Entry};
@@ -25,6 +26,15 @@ pub fn register_static(
         register::save(component.clone(), Some(base), destination, origin)?;
     }
     Ok(())
+}
+
+pub fn references(component: &Component) -> impl Iterator<Item = String> + '_ {
+    [
+        component.name.to_string(),
+        format!("{}@{}", component.name, component.version),
+    ]
+    .into_iter()
+    .chain(component.purl.iter().map(ToString::to_string))
 }
 
 pub fn reference(component: &Component) -> String {
@@ -83,14 +93,22 @@ fn validate(component: &Component) -> BakeryResult<()> {
     Ok(())
 }
 
-fn store(dir: &Path, entry: &Entry) -> BakeryResult<()> {
-    let bytes = serde_json::to_vec(entry).whatever("unable to encode component record")?;
+/// Keep embedded packages with their exact parent through cache replay.
+#[derive(Serialize, Deserialize)]
+struct Registration {
+    entry: Entry,
+    embedded: Vec<Component>,
+}
+
+fn store(dir: &Path, registration: Registration) -> BakeryResult<()> {
+    let bytes = serde_json::to_vec(&registration).whatever("unable to encode component record")?;
     let name = format!("{}.component.json", hex::encode(Sha256::digest(&bytes)));
     fs::create_dir_all(dir).whatever("unable to create component directory")?;
     fs::write(dir.join(name), bytes).whatever("unable to record component")
 }
 
 pub struct Declaration {
+    pub embedded: Vec<Component>,
     pub entry: Entry,
     pub directory: PathBuf,
 }
@@ -121,10 +139,9 @@ pub fn read(root: &Path) -> BakeryResult<Vec<Declaration>> {
     let mut declarations = Vec::new();
     for path in records {
         let directory = path.parent().expect("record in directory").to_owned();
-        let entry: Entry = crate::config::load_json(&path)?;
-        if entry.source_ids.is_empty() {
-            validate(&entry.component)?;
-        } else if !entry.origin.starts_with("sbom:") || !entry.materials.is_empty() {
+        let Registration { entry, embedded } = crate::config::load_json(&path)?;
+        validate(&entry.component)?;
+        if !entry.source_ids.is_empty() {
             bail!("unexpected source references in component declaration");
         }
         for (name, hash) in &entry.materials {
@@ -133,7 +150,11 @@ pub fn read(root: &Path) -> BakeryResult<Vec<Declaration>> {
                 bail!("invalid component material digest");
             }
         }
-        declarations.push(Declaration { entry, directory });
+        declarations.push(Declaration {
+            entry,
+            directory,
+            embedded,
+        });
     }
     Ok(declarations)
 }

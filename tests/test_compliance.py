@@ -144,6 +144,11 @@ notice = "Redistribution permitted"
         '{"name":"@vendor/embedded","versionInfo":"3"},'
         '{"name":"@vendor/embedded","versionInfo":"4"}]}'
     )
+    (recipe / "second.cdx.json").write_text(
+        '{"bomFormat":"CycloneDX","components":['
+        '{"name":"second","version":"5","type":"library"}]}'
+    )
+    (recipe / "extra").write_text("Additional attribution")
     (recipe / "debian.cdx.json").write_text(
         '{"bomFormat":"CycloneDX","components":['
         '{"name":"child","version":"5","type":"library"},'
@@ -153,9 +158,10 @@ notice = "Redistribution permitted"
         script.write(
             """rugix-build component add --from "$RECIPE_DIR/component.json"
 rugix-build component add vendor-copy --package copy --version 1.0 --image-only --sbom "$RECIPE_DIR/debian.cdx.json"
+rugix-build component add vendor-copy --package legacy --version 1.0 --sbom "$RECIPE_DIR/second.cdx.json"
 rugix-build component add upstream --package app --version 1.0 --license MIT \
     --source "$RECIPE_DIR/source" --image-only
-rugix-build component add custom --version 1 --image-only --source "$RECIPE_DIR/source"
+rugix-build component add custom --version 1 --image-only --source "$RECIPE_DIR/source" --notice "$RECIPE_DIR/extra"
 """
         )
     for _ in range(2):
@@ -169,6 +175,17 @@ rugix-build component add custom --version 1 --image-only --source "$RECIPE_DIR/
         assert child["sourceIds"] == [
             {"kind": "debian", "name": "copy", "version": "1.0"}
         ]
+        second = next(
+            e for e in inventory["components"] if e["component"]["name"] == "second"
+        )
+        assert second["sourceIds"] == [
+            {"kind": "debian", "name": "legacy", "version": "1.0"}
+        ]
+        custom = next(
+            e for e in inventory["components"] if e["component"]["name"] == "custom"
+        )
+        assert "Additional attribution" in custom["component"]["notice"]
+        assert NOTICE in custom["component"]["notice"]
         assert {"firmware", "custom"} <= set(names)
         assert names.count("@vendor/embedded") == 2
         assert not any(name.startswith("/") for name in names)
@@ -191,6 +208,20 @@ rugix-build component add custom --version 1 --image-only --source "$RECIPE_DIR/
                 assert "legacy" in packages
                 assert ("child" in packages) == (artifact == "sbom")
                 assert {"custom", "@vendor/embedded"} <= packages
+                if artifact == "sbom":
+                    id_key = "SPDXID" if fmt == "spdx" else "bom-ref"
+                    ids = {p["name"]: p[id_key] for p in sbom[key]}
+                    if fmt == "spdx":
+                        assert any(
+                            r["spdxElementId"] == ids["copy"]
+                            and r["relatedSpdxElement"] == ids["legacy"]
+                            for r in sbom["relationships"]
+                        )
+                    else:
+                        assert any(
+                            r["ref"] == ids["copy"] and ids["legacy"] in r["dependsOn"]
+                            for r in sbom["dependencies"]
+                        )
                 if artifact == "sbom" and fmt == "spdx":
                     app = next(p for p in sbom[key] if p["name"] == "app")
                     assert app["licenseDeclared"] == "MIT"

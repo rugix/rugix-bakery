@@ -52,7 +52,8 @@ rugix-build component add controller --version "$version" \
 ```
 
 Here, `source` names a file already acquired with `rugix-build lock` or
-`rugix-build record` in the same recipe or rule. Without a lockfile, replace the two commands with the following.
+`rugix-build record` in the same recipe or rule. Without `--lock` or `--frozen`,
+replace the two commands with the following.
 
 ```sh
 rugix-build component add controller --version "$version" \
@@ -60,13 +61,19 @@ rugix-build component add controller --version "$version" \
     --notice "$RECIPE_DIR/LICENSE" --source "$RECIPE_DIR/controller.tar.gz"
 ```
 
-Use `--source-url HTTPS_URL`
-for a source archive. Bakery fetches the URL when collecting sources. Supply
+Use `--source-url HTTPS_URL` for a source archive. Bakery fetches the URL when collecting sources. Supply
 `--source-sha256` to verify its contents against an expected digest.
 
 Use `rugix-build component add --from component.json` for a JSON declaration
 with the same fields. Use `package` and the installed binary version to enrich
-a Debian package. The package retains its Debian source identities.
+a Debian package. The package retains its Debian source identities. An
+explicit `distribution = "image"` on the enrichment excludes the package
+from the bundle SBOM.
+
+For `dependencies`, use a unique component name, `name@version` or a package
+URL. Use the package URL when two components share a name and version.
+Correct conflicting metadata in the upstream SBOM before importing it.
+
 The `sbom` field imports names, versions, package URLs and recognized license
 expressions from SPDX 2 or CycloneDX JSON. Review the upstream SBOM and make
 sure your source archive covers embedded software.

@@ -24,7 +24,7 @@ pub fn sources(
         let Some(id) = entry
             .source_ids
             .iter()
-            .find(|id| id.kind == SourceKind::Declared && !entry.origin.starts_with("sbom:"))
+            .find(|id| id.kind == SourceKind::Declared)
             .cloned()
         else {
             continue;
@@ -91,10 +91,11 @@ pub fn include(
             .whatever("missing retained component file")?;
         let path = format!("{dir}/{name}");
         let target = tree.join(&path);
-        if target.exists() {
-            bail!("duplicate source file {path}");
-        }
-        let size = fs::copy(source, &target).whatever("unable to copy declared source")?;
+        let mut input = fs::File::open(source).whatever("unable to open retained source")?;
+        let mut output = fs::File::create_new(&target)
+            .whatever_with(|_| format!("unable to create unique source file {path}"))?;
+        let size =
+            std::io::copy(&mut input, &mut output).whatever("unable to copy declared source")?;
         if inputs::hash(&target)? != hash.as_str() {
             bail!("digest mismatch for {path}");
         }

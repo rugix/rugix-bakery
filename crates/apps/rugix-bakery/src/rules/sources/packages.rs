@@ -31,7 +31,8 @@ pub fn installed(rootfs: &Path) -> BakeryResult<Vec<InstalledPackage>> {
     let path = match resolve(rootfs, "var/lib/dpkg/status") {
         Ok(path) => path,
         Err(error)
-            if error.kind() == io::ErrorKind::NotFound && !rootfs.join("var/lib/dpkg").exists() =>
+            if error.kind() == io::ErrorKind::NotFound
+                && matches!(resolve(rootfs,"var/lib/dpkg"),Err(e) if e.kind()==io::ErrorKind::NotFound) =>
         {
             return Ok(Vec::new())
         }

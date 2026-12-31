@@ -156,29 +156,19 @@ pub fn save(
         let name = name.clone();
         attach(&mut entry, dir, &name, &path)?;
     }
+    let mut embedded = Vec::new();
     if let Some(name) = entry.component.sbom.take() {
-        let path = local(base, &name)?;
-        let children = super::import::read(&path)?;
-        for mut child in children {
+        embedded = super::import::read(&local(base, &name)?)?;
+        for child in &mut embedded {
             child.distribution = entry.component.distribution;
             entry
                 .component
                 .dependencies
                 .get_or_insert_default()
-                .push(super::reference(&child).into());
-            let mut embedded = Entry::new(
-                child,
-                format!("sbom:{origin}/{}", entry.component.name),
-                Default::default(),
-                Default::default(),
-            );
-            embedded
-                .source_ids
-                .push(super::declared_id(&entry.component));
-            super::store(dir, &embedded)?;
+                .push(super::reference(child).into());
         }
     }
-    super::store(dir, &entry)
+    super::store(dir, super::Registration { entry, embedded })
 }
 
 fn attach(entry: &mut Entry, dir: &Path, name: &str, path: &Path) -> BakeryResult<()> {

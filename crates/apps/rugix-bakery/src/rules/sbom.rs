@@ -194,6 +194,7 @@ fn find_package(
         return Ok(None);
     };
     let mut matched = None;
+    let mut matched_url = None;
     for (position, &i) in indices.iter().enumerate() {
         let purl = packages[i].package_url()?;
         let arch = purl
@@ -207,8 +208,12 @@ fn find_package(
             purl: purl.as_deref(),
             debian: false,
         };
-        if wanted.matches(id) && matched.replace(position).is_some() {
-            return Ok(None);
+        if wanted.matches(id) {
+            if matched.is_some() && matched_url != purl {
+                return Ok(None);
+            }
+            matched = Some(position);
+            matched_url = purl;
         }
     }
     Ok(matched.map(|position| indices.swap_remove(position)))
@@ -254,8 +259,18 @@ fn extend(
         if c.distribution
             .is_some_and(|d| d != Distribution::Both && d != target)
         {
-            if let Some(id) = existing.and_then(|i| packages[i].string(identifier)) {
-                removed.insert(id.to_owned());
+            if let Some(matched) = existing {
+                if let Some(id) = packages[matched].string(identifier) {
+                    removed.insert(id.to_owned());
+                }
+                let url = packages[matched].package_url()?;
+                for &i in by_identity.get(&key).into_iter().flatten() {
+                    if packages[i].package_url()? == url {
+                        if let Some(id) = packages[i].string(identifier) {
+                            removed.insert(id.to_owned());
+                        }
+                    }
+                }
             }
             continue;
         }
@@ -280,7 +295,7 @@ fn extend(
             Format::Spdx => spdx(item, c)?,
             Format::CycloneDx => cyclonedx(item, c)?,
         }
-        for name in [c.name.to_string(), crate::components::reference(c)] {
+        for name in crate::components::references(c) {
             refs.entry(name)
                 .and_modify(|r| *r = None)
                 .or_insert(Some(id.clone()));
@@ -340,6 +355,15 @@ fn extend(
 }
 
 fn spdx(item: &mut Document, c: &Component) -> BakeryResult<()> {
+    if let Some(architecture) = &c.architecture {
+        let mut references = item.list("externalRefs")?;
+        let mut reference = Document::default();
+        reference.set("referenceCategory", &"OTHER")?;
+        reference.set("referenceType", &"rugix-architecture")?;
+        reference.set("referenceLocator", architecture)?;
+        references.push(reference);
+        item.set("externalRefs", &references)?;
+    }
     if !item.0.contains_key("filesAnalyzed") {
         item.set("filesAnalyzed", &false)?;
         item.set("copyrightText", &"NOASSERTION")?;
@@ -365,10 +389,13 @@ fn spdx(item: &mut Document, c: &Component) -> BakeryResult<()> {
     }
     if let Some(purl) = &c.purl {
         let mut references = item.list("externalRefs")?;
-        if !references
-            .iter()
-            .any(|r| r.string("referenceType") == Some("purl"))
+        if let Some(reference) = references
+            .iter_mut()
+            .find(|r| r.string("referenceType") == Some("purl"))
         {
+            reference.set("referenceLocator", purl)?;
+            item.set("externalRefs", &references)?;
+        } else {
             let mut reference = Document::default();
             reference.set("referenceCategory", &"PACKAGE-MANAGER")?;
             reference.set("referenceType", &"purl")?;
@@ -381,6 +408,14 @@ fn spdx(item: &mut Document, c: &Component) -> BakeryResult<()> {
 }
 
 fn cyclonedx(item: &mut Document, c: &Component) -> BakeryResult<()> {
+    if let Some(architecture) = &c.architecture {
+        let mut properties = item.list("properties")?;
+        let mut property = Document::default();
+        property.set("name", &"rugix:architecture")?;
+        property.set("value", architecture)?;
+        properties.push(property);
+        item.set("properties", &properties)?;
+    }
     if !item.0.contains_key("type") {
         item.set("type", &"library")?;
     }

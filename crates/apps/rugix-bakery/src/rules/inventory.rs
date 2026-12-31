@@ -37,6 +37,7 @@ pub fn collect(inputs: &Path) -> BakeryResult<Inventory> {
             Default::default(),
         ));
     }
+    let mut embedded = Vec::new();
     for declaration in resolve(&inputs.join("records"), &installed)? {
         let entry = declaration.entry;
         if let Some(package) = &entry.component.package {
@@ -54,6 +55,17 @@ pub fn collect(inputs: &Path) -> BakeryResult<Inventory> {
                 );
             }
         }
+        for child in declaration.embedded {
+            embedded.push(Entry::new(
+                child,
+                format!("sbom:{}/{}", entry.origin, entry.component.name),
+                entry.source_ids.clone(),
+                Default::default(),
+            ));
+        }
+        merge(&mut inventory, entry, false);
+    }
+    for entry in embedded {
         merge(&mut inventory, entry, false);
     }
     Ok(inventory)
@@ -63,12 +75,8 @@ pub fn collect(inputs: &Path) -> BakeryResult<Inventory> {
 /// decides which files belong to a source. The upstream ID survives a rename.
 pub fn resolve(records: &Path, installed: &[InstalledPackage]) -> BakeryResult<Vec<Declaration>> {
     let mut declarations = components::read(records)?;
-    let mut parents = std::collections::BTreeMap::new();
     for declaration in &mut declarations {
         let entry = &mut declaration.entry;
-        if !entry.source_ids.is_empty() {
-            continue;
-        }
         let c = &mut entry.component;
         let id = declared_id(c);
         if let Some(package) = &c.package {
@@ -81,7 +89,6 @@ pub fn resolve(records: &Path, installed: &[InstalledPackage]) -> BakeryResult<V
                 c.name = p.name.clone();
                 c.architecture = Some(p.architecture.clone());
                 entry.source_ids = p.sources.clone();
-                parents.insert(id.clone(), p.sources.clone());
                 if entry.materials.is_empty() && c.source_url.is_none() {
                     continue;
                 }
@@ -93,20 +100,7 @@ pub fn resolve(records: &Path, installed: &[InstalledPackage]) -> BakeryResult<V
                 }
             }
         }
-        entry.source_ids.push(id.clone());
-        parents.insert(id, entry.source_ids.clone());
-    }
-    for declaration in &mut declarations {
-        let entry = &mut declaration.entry;
-        if entry.origin.starts_with("sbom:") {
-            let resolved = entry.source_ids.first().and_then(|id| parents.get(id));
-            entry.source_ids = resolved.cloned().ok_or_else(|| {
-                reportify::whatever!(
-                    "missing parent of embedded component {}",
-                    entry.component.name
-                )
-            })?;
-        }
+        entry.source_ids.push(id);
     }
     Ok(declarations)
 }
@@ -124,10 +118,7 @@ pub fn scan(inventory: &mut Inventory, path: &Path) -> BakeryResult<()> {
             if inventory
                 .components
                 .iter()
-                .filter(|e| {
-                    e.component.name == *name
-                        || crate::components::reference(&e.component) == name.as_str()
-                })
+                .filter(|e| components::references(&e.component).any(|key| key == name.as_str()))
                 .count()
                 != 1
             {
@@ -190,7 +181,18 @@ impl<'a> Identity<'a> {
                 return false;
             }
         }
-        self.purl.is_none() || other.purl.is_none() || self.purl == other.purl
+        match (self.purl, other.purl) {
+            (Some(a), Some(b)) if a.starts_with("pkg:deb/") && b.starts_with("pkg:deb/") => {
+                let qualifiers = |value: &'a str| {
+                    value
+                        .split(['?', '&'])
+                        .filter(|p| !p.starts_with("distro="))
+                };
+                qualifiers(a).eq(qualifiers(b))
+            }
+            (Some(a), Some(b)) => a == b,
+            _ => true,
+        }
     }
 }
 
@@ -242,7 +244,6 @@ fn merge(inventory: &mut Inventory, entry: Entry, scanner: bool) {
         ("purl", &mut old.purl, &new.purl),
         ("supplier", &mut old.supplier, &new.supplier),
         ("homepage", &mut old.homepage, &new.homepage),
-        ("notice", &mut old.notice, &new.notice),
         ("source", &mut old.source_url, &new.source_url),
         ("digest", &mut old.source_sha256, &new.source_sha256),
         ("input", &mut old.source_input, &new.source_input),
@@ -259,20 +260,34 @@ fn merge(inventory: &mut Inventory, entry: Entry, scanner: bool) {
             );
         }
     }
+    if let Some(text) = &new.notice {
+        match &old.notice {
+            None => old.notice = Some(text.clone()),
+            Some(existing)
+                if existing != text
+                    && !existing.split("\n\n").any(|part| part == text.as_str()) =>
+            {
+                old.notice = Some(format!("{existing}\n\n{text}").into());
+            }
+            _ => (),
+        }
+    }
     for id in entry.source_ids {
         if !existing.source_ids.contains(&id) {
             existing.source_ids.push(id);
         }
     }
     for (name, hash) in entry.materials {
-        if existing
-            .materials
-            .insert(name.clone(), hash.clone())
-            .is_some_and(|other| other != hash)
-        {
-            inventory
-                .conflicts
-                .push(format!("{} has conflicting material {name}", old.name).into());
+        if let Some(previous) = existing.materials.insert(name.clone(), hash.clone()) {
+            if previous != hash {
+                inventory.conflicts.push(
+                    format!(
+                        "{} has conflicting material {name} ({previous} and {hash})",
+                        old.name
+                    )
+                    .into(),
+                );
+            }
         }
     }
     union(&mut old.files, entry.component.files);

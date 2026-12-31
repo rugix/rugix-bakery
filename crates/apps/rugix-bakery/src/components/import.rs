@@ -26,6 +26,8 @@ struct Package {
     #[serde(alias = "versionInfo")]
     version: Option<String>,
     purl: Option<String>,
+    #[serde(default)]
+    properties: Vec<Property>,
     #[serde(rename = "externalRefs", default)]
     references: Vec<Reference>,
     #[serde(rename = "licenseConcluded")]
@@ -36,6 +38,12 @@ struct Package {
     licenses: Vec<License>,
     #[serde(default)]
     components: Vec<Package>,
+}
+
+#[derive(Deserialize)]
+struct Property {
+    name: String,
+    value: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -82,6 +90,20 @@ pub fn read(path: &Path) -> BakeryResult<Vec<Component>> {
             name,
             package.version.unwrap_or_else(|| "NOASSERTION".into()),
         );
+        let architecture = package
+            .references
+            .iter()
+            .find(|r| r.kind == "rugix-architecture")
+            .map(|r| r.locator.as_str())
+            .or_else(|| {
+                package
+                    .properties
+                    .iter()
+                    .find(|p| p.name == "rugix:architecture")?
+                    .value
+                    .as_deref()
+            })
+            .map(str::to_owned);
         component.purl = package
             .purl
             .or_else(|| {
@@ -101,6 +123,9 @@ pub fn read(path: &Path) -> BakeryResult<Vec<Component>> {
                 .split_once('?')
                 .and_then(|(_, query)| query.split('&').find_map(|pair| pair.strip_prefix("arch=")))
                 .map(Into::into);
+        }
+        if let Some(arch) = architecture {
+            component.architecture = Some(arch.into());
         }
         let expression = match &package.licenses[..] {
             [single] => single
