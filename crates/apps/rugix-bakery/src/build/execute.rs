@@ -198,6 +198,15 @@ impl Executor {
             bakery_identity.map(|id| format!("bakery:{id}"))
         };
         let mut key = Sha256::new();
+        if task.run.components.is_some()
+            || task
+                .run
+                .outputs
+                .values()
+                .any(|output| output.path == "components")
+        {
+            push(&mut key, "component-rule", &task.name);
+        }
         if self.cache.inputs.is_some() {
             push(
                 &mut key,
@@ -252,6 +261,12 @@ impl Executor {
             &task.run.outputs,
             |workspace| {
                 let output_dir = &workspace.outputs;
+                crate::components::register_static(
+                    task.run.components.as_deref(),
+                    &directory,
+                    &output_dir.join("components"),
+                    &task.name,
+                )?;
                 let parameter_file = workspace.path().join("parameters.json");
                 fs::write(
                     &parameter_file,
@@ -297,6 +312,11 @@ impl Executor {
                 }
                 let command: Vec<OsString> = task.run.command.iter().map(OsString::from).collect();
                 let mut environment = vec![
+                    ("RUGIX_COMPONENT_ORIGIN", Some(task.name.as_str())),
+                    (
+                        "RUGIX_COMPONENT_DIR",
+                        Some("/run/rugix/bakery/work/outputs/components"),
+                    ),
                     ("RUGIX_PROJECT_DIR", Some("/run/rugix/bakery/work/project")),
                     (
                         "RUGIX_REBUILD_IF_CHANGED",
@@ -305,15 +325,15 @@ impl Executor {
                     ("SOURCE_DATE_EPOCH", source_date_epoch.as_deref()),
                 ];
                 let scope = crate::inputs::scope(&self.project, &task.directory, "rule");
+                if task.env.is_some() {
+                    mounts.push(mount(
+                        &std::env::current_exe().whatever("unable to locate input helper")?,
+                        "/usr/local/bin/rugix-build",
+                        true,
+                    ));
+                }
                 if let Some(session) = &session {
                     mounts.push(mount(&session.store.0, crate::inputs::MOUNT, false));
-                    if task.env.is_some() {
-                        mounts.push(mount(
-                            &std::env::current_exe().whatever("unable to locate input helper")?,
-                            "/usr/local/bin/rugix-build",
-                            true,
-                        ));
-                    }
                     environment.push(("RUGIX_INPUTS", Some(crate::inputs::MOUNT)));
                     environment.push(("RUGIX_INPUT_SCOPE", Some(&scope)));
                 }

@@ -298,6 +298,14 @@ impl Planner {
                 if run.command.is_empty() || run.outputs.is_empty() {
                     bail!("rule command and outputs must not be empty");
                 }
+                if run.components.is_some()
+                    && !run
+                        .outputs
+                        .values()
+                        .any(|o| o.kind == ArtifactKind::Directory && o.path == "components")
+                {
+                    bail!("rule {uses} must export its components directory");
+                }
                 for (name, output) in &run.outputs {
                     validate_name(name)?;
                     validate_relative_path(Path::new(&output.path))?;
@@ -390,7 +398,52 @@ impl Planner {
             bail!("system rule name target is reserved for the predefined pipeline");
         }
         scope.inputs = inputs;
+        let mut pipeline = pipeline;
         scope.completed.insert("target".into(), pipeline.clone());
+        let mut evidence_tasks = 0..0;
+        if config.components.is_some() || config.licenses.is_some() || config.sources.is_some() {
+            let mut records =
+                BTreeMap::from([(PathBuf::from("layer"), scope.inputs["evidence"].clone())]);
+            for (index, source) in config
+                .components
+                .iter()
+                .flat_map(|cfg| cfg.inputs.iter().flatten())
+                .enumerate()
+            {
+                let artifact = self.artifact(&mut scope, source, false)?;
+                if artifact.kind != ArtifactKind::Directory {
+                    bail!("component input must be a directory");
+                }
+                records.insert(PathBuf::from(format!("rule-{index}")), artifact);
+            }
+            let first = self.plan.tasks.len();
+            crate::oven::pipeline::plan_evidence(
+                self,
+                &scope.inputs,
+                config,
+                records,
+                &mut pipeline,
+            )?;
+            evidence_tasks = first..self.plan.tasks.len();
+            scope.completed.insert("target".into(), pipeline.clone());
+        }
+        let mut published = BTreeMap::new();
+        for (name, source) in config.outputs.iter().flatten() {
+            super::validate_publication_name(name)?;
+            published.insert(name.clone(), self.artifact(&mut scope, source, false)?);
+        }
+        // A custom output can consume the evidence ports itself. Bind boot
+        // origins once its producers have expanded, before computing cache keys.
+        if !evidence_tasks.is_empty() {
+            let boot = crate::oven::pipeline::boot_components(config, self, &published);
+            for task in &mut self.plan.tasks[evidence_tasks] {
+                if let Task::Run(run) = task {
+                    if let Some(value) = run.parameters.get_mut("bakery-components") {
+                        *value = ParameterValue::String(boot.as_str().into());
+                    }
+                }
+            }
+        }
         let mut outputs = BTreeMap::new();
         for (name, artifact) in pipeline {
             let filename = match name.as_str() {
@@ -401,12 +454,11 @@ impl Planner {
             };
             outputs.insert(filename.into(), artifact);
         }
-        for (name, source) in config.outputs.iter().flatten() {
-            super::validate_publication_name(name)?;
-            if name == "build-context.json" || outputs.contains_key(name) {
+        for (name, artifact) in published {
+            if name == "build-context.json" || outputs.contains_key(&name) {
                 bail!("reserved or colliding system output {name:?}");
             }
-            outputs.insert(name.clone(), self.artifact(&mut scope, source, false)?);
+            outputs.insert(name, artifact);
         }
         for name in config.rules.iter().flat_map(|rules| rules.keys()) {
             if !scope.completed.contains_key(name) {
@@ -666,6 +718,50 @@ pub(crate) mod tests {
         let path = root.join(path);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, contents).unwrap();
+    }
+
+    /// Boot metadata follows a published output through a project wrapper.
+    #[test]
+    fn wrapped_boot_component() {
+        let temp = tempfile::tempdir().unwrap();
+        let repos = repositories(temp.path());
+        write(
+            temp.path(),
+            "tooling/rules/rpi-u-boot/rule.toml",
+            r#"
+[execution]
+type = "run"
+command = ["false"]
+outputs.files = { kind = "directory", path = "files" }
+"#,
+        );
+        write(
+            temp.path(),
+            "vendor/rules/wrapper/rule.toml",
+            r#"
+[execution]
+type = "graph"
+rules.boot.uses = "tools/rpi-u-boot"
+outputs.boot = { rule = { node = "boot", output = "files" } }
+"#,
+        );
+        let config = toml::from_str::<crate::config::systems::SystemConfig>(
+            r#"
+layer = "base"
+architecture = "arm64"
+rules.wrapper.uses = "vendor/wrapper"
+outputs.boot = { rule = { node = "wrapper", output = "boot" } }
+"#,
+        )
+        .unwrap();
+        let mut planner = Planner::new(repos).unwrap();
+        let outputs = planner
+            .system_graph(&config, BTreeMap::new(), BTreeMap::new())
+            .unwrap();
+        assert_eq!(
+            crate::oven::pipeline::boot_components(&config, &planner, &outputs),
+            "u-boot"
+        );
     }
 
     /// System graphs share bindings, reject mistakes, and permit image-free output.

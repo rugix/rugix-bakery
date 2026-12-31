@@ -30,28 +30,11 @@ pub fn assemble(
         .and_then(|bundle| bundle.products.clone());
     let inputs = planner.release(&layer, config.architecture, release, products, system);
     let context_artifact = inputs["context"].clone();
-    let mut pipeline = if config.target.is_some() || config.image.is_some() {
+    let pipeline = if config.target.is_some() || config.image.is_some() {
         super::pipeline::plan(&mut planner, inputs.clone(), config, bundle_options)
     } else {
         BTreeMap::new()
     };
-    if let Some(licenses) = &config.licenses {
-        let reports = planner.core_rule(
-            "debian-licenses",
-            BTreeMap::from([
-                ("rootfs".into(), inputs["rootfs"].clone()),
-                ("evidence".into(), inputs["evidence"].clone()),
-                ("config".into(), Artifact::json(licenses)?),
-            ]),
-            BTreeMap::new(),
-        )?;
-        pipeline.insert("licenses.json".into(), reports["licenses"].clone());
-        pipeline.insert("notices.txt".into(), reports["notices"].clone());
-    }
-    if let Some(sources) = &config.sources {
-        let archive = super::pipeline::plan_sources(&mut planner, &inputs, config, sources)?;
-        pipeline.insert("sources.tar".into(), archive);
-    }
     let mut outputs = planner.system_graph(config, inputs, pipeline)?;
     outputs.insert("build-context.json".into(), context_artifact);
     selection.select(&mut outputs)?;

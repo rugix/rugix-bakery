@@ -1,10 +1,13 @@
 //! Recipe configuration.
 
+import components::Component
 import rules::{ArtifactInput, ArtifactSource, RuleInvocation}
 
 /// Recipe configuration.
 #[json(rename_all = "kebab-case")]
 record RecipeConfig {
+    /// Software components shipped with the output.
+    components?: [Component],
     /// Description of the recipe.
     description?: string,
     /// Optional group used when presenting a recipe catalog.

@@ -10,9 +10,14 @@ kind = "file"
 description = "Exempt source packages and components in TOML or JSON format."
 default = { path = "rules/debian-sources/empty-config.toml" }
 
+[inputs.records]
+kind = "directory"
+description = "Component declarations from layers and rules."
+default = { tree = {} }
+
 [parameters.bakery-components]
 default = ""
-description = "Space-separated components that Rugix Bakery adds outside of dpkg: grub, u-boot, or raspberrypi-firmware."
+description = "Space-separated boot components supplied by Bakery."
 
 [execution]
 type = "run"

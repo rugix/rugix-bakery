@@ -96,16 +96,15 @@ repository that build them:
 firmware without source, and Rugix Bakery does not track the kernel source of the
 accompanying device trees.
 
-The rule does not detect other software without a Debian package, for example:
+Bakery also tracks the systemd-boot and EFI stub binaries supplied by
+its core rules. The source for each is the matching Debian systemd package.
+The Rugix Ctrl recipe records the selected release or container revision.
+The Raspberry Pi EEPROM recipe records the digest of each supplied binary.
+Each such binary needs a source exemption.
 
-- Files that recipes copy. In the core repository, `core/rpi-include-firmware`
-  copies bootloader firmware, and `core/rugix-ctrl` copies the Rugix Ctrl
-  executable for architectures without a Debian package and for
-  `version = "container"`.
-- Files that a board support package adds.
-- The systemd-boot and EFI stub executables that verified EFI images use by
-  default. To use those of the Debian package, see
-  [Take systemd-boot and the EFI Stub from the Root Filesystem](../image-efi-verified/README.md#take-systemd-boot-and-the-efi-stub-from-the-root-filesystem).
+For other software copied by recipes or board support packages, [declare the
+components and their sources](../components/README.md). Use
+`[[systems.device.sources.reviewed]]` for an exemption tied to one version.
 
 ## Archive
 
@@ -113,6 +112,7 @@ The rule does not detect other software without a Debian package, for example:
 | --- | --- |
 | `manifest.json` | Installed packages, their sources, and the digest and download URL of each file |
 | `debian/<source>/<version>/` | Files of a Debian source package. `%3a` replaces the colon after an epoch |
+| `declared/<component>/<version>/` | Explicitly supplied source files and build material |
 | `bakery/<component>/<version>/` | Source of a component and its `build` files |
 
 The manifest follows the

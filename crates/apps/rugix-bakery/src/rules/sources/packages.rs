@@ -24,13 +24,22 @@ use super::control::{join_url, paragraphs, Paragraph};
 use super::download::{public_url, redact_urls, Downloader, RemoteFile};
 
 /// Source package of the Rugix packages, which are only published on GitHub.
-const RUGIX_SOURCE: &str = "rugix-debian";
+pub const RUGIX_SOURCE: &str = "rugix-debian";
 
 /// Read the packages installed in a root filesystem from its dpkg database.
 pub fn installed(rootfs: &Path) -> BakeryResult<Vec<InstalledPackage>> {
-    let status = resolve(rootfs, "var/lib/dpkg/status")
-        .and_then(fs::read)
-        .whatever("unable to read the dpkg database of the root filesystem")?;
+    let path = match resolve(rootfs, "var/lib/dpkg/status") {
+        Ok(path) => path,
+        Err(error)
+            if error.kind() == io::ErrorKind::NotFound
+                && matches!(resolve(rootfs,"var/lib/dpkg"),Err(e) if e.kind()==io::ErrorKind::NotFound) =>
+        {
+            return Ok(Vec::new())
+        }
+        Err(error) => return Err(error).whatever("unable to locate dpkg database"),
+    };
+    let status =
+        fs::read(path).whatever("unable to read the dpkg database of the root filesystem")?;
     let mut packages = Vec::new();
     // Descriptions of old packages may use other encodings than UTF-8.
     for paragraph in paragraphs(&String::from_utf8_lossy(&status)) {
@@ -134,7 +143,12 @@ impl<'a> PackageSources<'a> {
         let names: BTreeSet<&str> = required.iter().map(|id| id.name.as_str()).collect();
         let mut indexed = BTreeMap::<_, Vec<Vec<RemoteFile>>>::new();
         let mut directories = BTreeMap::<_, BTreeSet<_>>::new();
-        for (repository, index) in update_indexes(rootfs, workspace)? {
+        let indexes = if required.is_empty() {
+            Vec::new()
+        } else {
+            update_indexes(rootfs, workspace)?
+        };
+        for (repository, index) in indexes {
             for paragraph in paragraphs(&index) {
                 let Some(name) = paragraph.get("package").filter(|name| names.contains(name))
                 else {

@@ -43,6 +43,90 @@
   ],
   "unevaluatedProperties": false,
   "$defs": {
+    "rugix_bakery.components.Component": {
+      "type": "object",
+      "description": "A shipped component. Local inputs are relative to the definition directory.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "architecture": {
+          "type": "string"
+        },
+        "supplier": {
+          "type": "string"
+        },
+        "homepage": {
+          "type": "string"
+        },
+        "purl": {
+          "type": "string"
+        },
+        "license": {
+          "type": "string"
+        },
+        "notice": {
+          "type": "string"
+        },
+        "notices": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "distribution": {
+          "$ref": "#/$defs/rugix_bakery.components.Distribution"
+        },
+        "package": {
+          "type": "string"
+        },
+        "source-url": {
+          "type": "string"
+        },
+        "source-sha-256": {
+          "type": "string"
+        },
+        "source-input": {
+          "type": "string"
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "sbom": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "unevaluatedProperties": false
+    },
+    "rugix_bakery.components.Distribution": {
+      "enum": [
+        "both",
+        "image",
+        "bundle"
+      ]
+    },
     "rugix_bakery.recipes.ParameterDef": {
       "type": "object",
       "description": "Recipe parameter definition.",
@@ -306,6 +390,12 @@
           "properties": {
             "type": {
               "const": "run"
+            },
+            "components": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/rugix_bakery.components.Component"
+              }
             },
             "env": {
               "type": "string"

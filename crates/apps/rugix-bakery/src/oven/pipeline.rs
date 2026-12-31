@@ -15,7 +15,6 @@ use crate::build::{Artifact, ArtifactLocation, Plan, Planner};
 use crate::config::images::{Filesystem, ImageLayout};
 use crate::config::recipes::ParameterValue;
 use crate::config::rules::ArtifactKind;
-use crate::config::sources::SourcesConfig;
 use crate::config::systems::{Architecture, GrubSource, SystemConfig, Target};
 use crate::project::repositories::ProjectRepositories;
 use crate::BakeryResult;
@@ -48,31 +47,107 @@ pub fn plan(
     })
 }
 
-/// Archive the sources of a system, including boot components that its target adds.
-pub fn plan_sources(
+/// Keep evidence outputs independently selectable, including on custom systems.
+pub fn plan_evidence(
     planner: &mut Planner,
     inputs: &BTreeMap<Str, Artifact>,
     config: &SystemConfig,
-    sources: &SourcesConfig,
-) -> BakeryResult<Artifact> {
-    let components = match config.target {
-        // The dpkg database of the root filesystem covers its own GRUB.
-        Some(Target::GenericGrubEfi) if grub_source(config) == GrubSource::Bakery => "grub",
-        Some(Target::RpiUboot) => "u-boot raspberrypi-firmware",
-        _ => "",
-    };
-    let outputs = planner.core_rule(
-        "debian-sources",
-        BTreeMap::from([
-            ("rootfs".into(), inputs["rootfs"].clone()),
-            ("config".into(), Artifact::json(sources)?),
-        ]),
-        BTreeMap::from([(
-            "bakery-components".into(),
-            ParameterValue::String(components.into()),
-        )]),
-    )?;
-    Ok(outputs["archive"].clone())
+    records: BTreeMap<PathBuf, Artifact>,
+    pipeline: &mut BTreeMap<Str, Artifact>,
+) -> BakeryResult<()> {
+    let records = directory(records);
+    let common = BTreeMap::from([
+        ("rootfs".into(), inputs["rootfs"].clone()),
+        ("records".into(), records),
+    ]);
+    let parameters = BTreeMap::new();
+    if let Some(licenses) = &config.licenses {
+        let mut bindings = common.clone();
+        bindings.insert("config".into(), Artifact::json(licenses)?);
+        bindings.insert("evidence".into(), inputs["evidence"].clone());
+        let reports = planner.core_rule("debian-licenses", bindings, parameters.clone())?;
+        pipeline.insert("licenses.json".into(), reports["licenses"].clone());
+        pipeline.insert("notices.txt".into(), reports["notices"].clone());
+    }
+    if let Some(sources) = &config.sources {
+        let mut bindings = common.clone();
+        bindings.insert("config".into(), Artifact::json(sources)?);
+        let reports = planner.core_rule("debian-sources", bindings, parameters.clone())?;
+        pipeline.insert("sources.tar".into(), reports["archive"].clone());
+    }
+    if config.components.is_some() {
+        let mut bindings = common;
+        bindings.insert("context".into(), inputs["context"].clone());
+        let reports = planner.core_rule("components", bindings, parameters)?;
+        for (key, name) in [
+            ("inventory", "components.json"),
+            ("spdx", "sbom.spdx.json"),
+            ("cyclonedx", "sbom.cdx.json"),
+            ("bundle-spdx", "bundle.spdx.json"),
+            ("bundle-cyclonedx", "bundle.cdx.json"),
+        ] {
+            pipeline.insert(name.into(), reports[key].clone());
+        }
+    }
+    Ok(())
+}
+
+/// Follow actual output dependencies through expanded graph rules. This excludes
+/// unused branches and sees resolved parameters even inside project wrappers.
+pub fn boot_components(
+    config: &SystemConfig,
+    planner: &Planner,
+    published: &BTreeMap<Str, Artifact>,
+) -> String {
+    use crate::build::Task;
+    let mut names = BTreeSet::new();
+    match config.target {
+        Some(Target::GenericGrubEfi) if grub_source(config) == GrubSource::Bakery => {
+            names.insert("grub");
+        }
+        Some(Target::RpiUboot) => names.extend(["u-boot", "raspberrypi-firmware"]),
+        _ => (),
+    }
+    let mut pending: Vec<_> = published.values().collect();
+    let mut visited = BTreeSet::new();
+    let core = planner.repositories[planner.repositories.core_repository]
+        .source
+        .dir
+        .join("rules");
+    while let Some(artifact) = pending.pop() {
+        match &artifact.source {
+            ArtifactLocation::Tree(entries) => pending.extend(entries.values()),
+            ArtifactLocation::Select { source, .. } | ArtifactLocation::Unpack(source) => {
+                pending.push(source)
+            }
+            ArtifactLocation::Output { task, .. } if visited.insert(*task) => {
+                let Task::Run(run) = &planner.plan.tasks[*task] else {
+                    continue;
+                };
+                pending.extend(run.inputs.values());
+                if run.directory == core.join("rpi-u-boot") {
+                    names.insert("u-boot");
+                }
+                let Some(ParameterValue::String(source)) = run.parameters.get("source") else {
+                    continue;
+                };
+                if source != "bakery" {
+                    continue;
+                }
+                if run.directory == core.join("systemd-boot") {
+                    names.insert("systemd-boot");
+                }
+                if run.directory == core.join("efi-stub") {
+                    names.insert("efi-stub");
+                }
+                if run.directory == core.join("grub-efi") {
+                    names.insert("grub");
+                }
+            }
+            _ => (),
+        }
+    }
+    names.into_iter().collect::<Vec<_>>().join(" ")
 }
 
 impl Pipeline {

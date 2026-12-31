@@ -19,6 +19,9 @@ use crate::BakeryResult;
     about = "Interact with Rugix Bakery from a rule or recipe"
 )]
 enum Helper {
+    /// Register software that ships in an artifact.
+    #[command(subcommand)]
+    Component(crate::components::Command),
     /// Save Debian copyright files before removing documentation in a run step.
     SaveLicenses,
     /// Resolve an input once and reuse the result.
@@ -86,6 +89,7 @@ enum Lock {
 
 pub fn run() -> BakeryResult<()> {
     match Helper::parse() {
+        Helper::Component(command) => command.run(),
         Helper::SaveLicenses => crate::rules::licenses::save(),
         Helper::Lock(lock) => {
             let (store, scope) = input_store()?;
@@ -121,7 +125,7 @@ pub fn run() -> BakeryResult<()> {
     }
 }
 
-fn input_store() -> BakeryResult<(Store, String)> {
+pub(crate) fn input_store() -> BakeryResult<(Store, String)> {
     let store = Store(
         env::var_os("RUGIX_INPUTS")
             .ok_or_else(|| whatever!("rugix-build requires a build with --lock or --frozen"))?

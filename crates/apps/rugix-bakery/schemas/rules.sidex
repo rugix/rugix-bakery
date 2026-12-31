@@ -1,5 +1,6 @@
 //! Repository-defined artifact builds.
 
+import components::Component
 import recipes::{ParameterDef, ParameterValue}
 import systems::Architecture
 
@@ -175,6 +176,8 @@ variant RuleExecution {
 /// A command executed in Bakery or a fresh tooling environment.
 #[json(rename_all = "kebab-case")]
 record RunRule {
+    /// Software components shipped with the output.
+    components?: [Component],
     /// Optional environment resolved relative to the defining repository. Defaults to Bakery.
     env?: string,
     /// Command and literal arguments. No shell expansion is performed by Bakery.

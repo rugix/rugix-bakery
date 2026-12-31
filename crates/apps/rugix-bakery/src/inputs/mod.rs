@@ -301,6 +301,33 @@ impl Store {
         Ok(entry)
     }
 
+    /// Reuse only a file explicitly acquired by this operation.
+    pub fn used_file(&self, name: &str) -> BakeryResult<PathBuf> {
+        let mut found = None;
+        for record in
+            fs::read_dir(self.0.join("used")).whatever("unable to read input registrations")?
+        {
+            let key: Str = read(&record.whatever("unable to list registered input")?.path())?;
+            if key.as_str() != name
+                && !key
+                    .strip_prefix(name)
+                    .is_some_and(|tail| tail.starts_with('@') && tail.len() == 17)
+            {
+                continue;
+            }
+            let entry: Resolution = read(&self.path("entries", &key))?;
+            if entry.kind != InputKind::File || found.is_some() {
+                bail!("expected one retained file for {name}");
+            }
+            let file = self.file(&entry)?;
+            if entry.sha256.as_deref() != Some(&hash(&file)?) {
+                bail!("retained input {name} has changed");
+            }
+            found = Some(file);
+        }
+        found.ok_or_else(|| whatever!("no file registered for {name} in this operation"))
+    }
+
     pub fn file(&self, entry: &Resolution) -> BakeryResult<PathBuf> {
         self.blob(
             entry

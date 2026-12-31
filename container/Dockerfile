@@ -147,7 +147,8 @@ RUN set -eu; \
     apt-get install -y --no-install-recommends cryptsetup-bin openssl osslsigncode \
         sbsigntool systemd-boot-efi python3-pefile python3-cryptography xxd; \
     mkdir -p /tmp/rugix-efi; cd /tmp/rugix-efi; \
-    apt-get download "systemd-boot-efi:$foreign"; \
+    dpkg-query -W -f '${source:Version}\n' systemd-boot-efi > /usr/lib/systemd/boot/efi/version; \
+    apt-get download "systemd-boot-efi:$foreign=$(dpkg-query -W -f '${Version}' systemd-boot-efi)"; \
     dpkg-deb -x ./*.deb extracted; \
     cp extracted/usr/lib/systemd/boot/efi/* /usr/lib/systemd/boot/efi/; \
     cd /; rm -rf /tmp/rugix-efi; \

@@ -1,0 +1,66 @@
+//! Components declared by recipes and rules and the resulting inventory.
+
+import sources::SourceId
+import rules::ArtifactSource
+
+/// Collect component declarations from a layer and any additional rule outputs.
+record InventoryConfig {
+    /// Component directories exported by rules.
+    inputs?: [ArtifactSource],
+}
+
+#[json(tagged = externally, rename_all = "kebab-case")]
+#[rust(derive(Copy, PartialEq, Eq))]
+variant Distribution {
+    Both,
+    Image,
+    Bundle,
+}
+
+/// A shipped component. Local inputs are relative to the definition directory.
+#[json(rename_all = "kebab-case")]
+record Component {
+    name: string,
+    version: string,
+    architecture?: string,
+    supplier?: string,
+    homepage?: string,
+    purl?: string,
+    license?: string,
+    /// Inline attribution.
+    notice?: string,
+    /// Additional UTF-8 notice files.
+    notices?: [string],
+    /// Absolute paths in the target system.
+    files?: [string],
+    /// Names of components linked into or required by this component.
+    dependencies?: [string],
+    /// Defaults to both the factory image and the update bundle.
+    distribution?: Distribution,
+    /// Debian binary package to enrich.
+    package?: string,
+    /// HTTPS archive of the corresponding source.
+    source_url?: string,
+    source_sha256?: string,
+    /// Name of an input retained in this step.
+    source_input?: string,
+    /// Local sources, patches, configuration or build scripts.
+    sources?: [string],
+    /// SPDX or CycloneDX JSON describing embedded components.
+    sbom?: string,
+}
+
+record Inventory {
+    version: u32,
+    components: [Entry],
+    conflicts: [string],
+}
+
+/// One release component and the evidence that identifies it.
+record Entry {
+    component: Component,
+    origin: string,
+    source_ids: [SourceId],
+    /// File names and digests for explicitly included local material.
+    materials: [string: string],
+}

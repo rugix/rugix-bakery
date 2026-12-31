@@ -15,6 +15,15 @@ kind = "directory"
 description = "Notices saved before removing documentation."
 default = { path = "rules/debian-licenses/defaults" }
 
+[inputs.records]
+kind = "directory"
+description = "Component declarations from layers and rules."
+default = { tree = {} }
+
+[parameters.bakery-components]
+default = ""
+description = "Space-separated boot components supplied by Bakery."
+
 [execution]
 type = "run"
 command = ["rugix-bakery", "internal", "exec-rule", "debian-licenses"]
