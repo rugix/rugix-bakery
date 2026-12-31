@@ -51,11 +51,28 @@ pub fn assemble(
     };
     let mut outputs = planner.system_graph(config, inputs, pipeline)?;
     outputs.insert("build-context.json".into(), context_artifact);
+    let report = outputs.get("compliance.json").cloned();
     selection.select(&mut outputs)?;
-    let check = enabled && outputs.contains_key("compliance.json");
+    let check = enabled
+        && (outputs.contains_key("compliance.json") || outputs.contains_key("compliance.html"));
+    let internal = check && !outputs.contains_key("compliance.json");
+    if internal {
+        outputs.insert(
+            "compliance.json".into(),
+            report.expect("compliance enabled"),
+        );
+    }
     let plan = planner.finish(outputs);
     let mut executor = Executor::for_project(project, context)?;
     let mut artifacts = executor.execute(&plan)?;
+    let result = if check {
+        crate::compliance::enforce(&artifacts["compliance.json"])
+    } else {
+        Ok(())
+    };
+    if internal {
+        artifacts.remove("compliance.json");
+    }
     let records = tempfile::tempdir().whatever("unable to stage build records")?;
     if let Some(invocation) = &project.invocation {
         invocation.publish(
@@ -68,8 +85,5 @@ pub fn assemble(
         )?;
     }
     build::publish(&artifacts, output, project.dir())?;
-    if check {
-        crate::compliance::enforce(&output.join("compliance.json"))?;
-    }
-    Ok(())
+    result
 }

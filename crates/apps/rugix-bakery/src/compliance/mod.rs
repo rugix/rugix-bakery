@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::fs::{self, File};
+use std::io::{BufWriter, Write};
 use std::path::Path;
 
 use reportify::{bail, whatever, ResultExt};
@@ -31,8 +32,9 @@ pub const EVIDENCE: [&str; 9] = [
 
 fn write(path: &Path, value: &impl Serialize) -> BakeryResult<()> {
     let file = File::create(path).whatever_with(|_| format!("unable to create {path:?}"))?;
-    serde_json::to_writer_pretty(std::io::BufWriter::new(file), value)
-        .whatever("unable to write evidence")
+    let mut writer = BufWriter::new(file);
+    serde_json::to_writer_pretty(&mut writer, value).whatever("unable to write evidence")?;
+    writer.flush().whatever("unable to flush evidence")
 }
 
 pub fn report() -> BakeryResult<()> {
@@ -48,7 +50,10 @@ pub fn report() -> BakeryResult<()> {
 pub fn enforce(path: &Path) -> BakeryResult<()> {
     let report: ComplianceReport = crate::config::load_json(path)?;
     if report.errors > 0 {
-        bail!("{} release policy errors. Review {path:?}", report.errors);
+        bail!(
+            "{} release policy errors. Review the published compliance report.",
+            report.errors
+        );
     }
     Ok(())
 }

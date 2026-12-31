@@ -1,6 +1,6 @@
 //! Match evidence by identity. Reviews apply only to an exact finding and digest.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
@@ -15,7 +15,7 @@ use crate::config::compliance::{
 };
 use crate::config::components::{Distribution, Inventory};
 use crate::config::licenses::LicenseReport;
-use crate::config::sources::SourceContent;
+use crate::config::sources::{SourceContent, SourceManifest};
 use crate::BakeryResult;
 
 const CODES: &[&str] = &[
@@ -37,19 +37,7 @@ const CODES: &[&str] = &[
 ];
 
 pub fn assess(dir: &Path, policy: ComplianceConfig) -> BakeryResult<ComplianceReport> {
-    for code in policy.policy.iter().flat_map(|m| m.keys()) {
-        if !CODES.contains(&code.as_str()) {
-            bail!("unknown policy code {code}");
-        }
-    }
-    for review in policy.reviews.iter().flatten() {
-        if review.reason.trim().is_empty() {
-            bail!("review requires a reason");
-        }
-        if let Some(license) = &review.license {
-            spdx::Expression::parse(license).whatever("invalid reviewed license")?;
-        }
-    }
+    validate(&policy)?;
     let inventory: Inventory = crate::config::load_json(&dir.join("components.json"))?;
     let licenses: LicenseReport = crate::config::load_json(&dir.join("licenses.json"))?;
     let notices = fs::read_to_string(dir.join("notices.txt")).whatever("unable to read notices")?;
@@ -62,189 +50,16 @@ pub fn assess(dir: &Path, policy: ComplianceConfig) -> BakeryResult<ComplianceRe
         policy: &policy,
         items: Vec::new(),
     };
-    let mut distribution = std::collections::BTreeMap::<Str, u64>::new();
-    for conflict in &inventory.conflicts {
-        findings.add(
-            "conflict",
-            conflict,
-            "",
-            "Inconsistent component metadata",
-            conflict,
-        )?;
-    }
-    for entry in &inventory.components {
-        let c = &entry.component;
-        let license = licenses.packages.iter().find(|p| {
-            p.name == c.name
-                && p.version == c.version
-                && c.architecture.as_ref().is_none_or(|a| a == &p.architecture)
-        });
-        let evidence = (entry, license);
-        if entry.origin.is_empty() || entry.origin == "syft" {
-            findings.add(
-                "missing-origin",
-                &c.name,
-                &c.version,
-                "No build declaration or package origin",
-                &evidence,
-            )?;
-        }
-        let mut expression = license
-            .and_then(|l| l.conclusion.as_deref())
-            .or(c.license.as_deref());
-        if expression.is_none() {
-            if let Some(l) = license.filter(|l| !l.paragraphs.is_empty()) {
-                let labels: BTreeSet<_> = l.paragraphs.iter().map(|p| p.spdx.as_deref()).collect();
-                if labels.len() == 1 {
-                    expression = labels.into_iter().next().flatten();
-                }
-            }
-        }
-        let mut label = expression.unwrap_or("Unresolved").to_owned();
-        if expression.is_none() {
-            findings.add(
-                "unknown-license",
-                &c.name,
-                &c.version,
-                "No unambiguous license conclusion",
-                &evidence,
-            )?;
-            if let Some(review) = findings
-                .items
-                .last()
-                .and_then(|f| f.review.as_ref())
-                .and_then(|r| r.license.as_ref())
-            {
-                label = review.to_string();
-            }
-        }
-        *distribution.entry(label.into()).or_default() += 1;
-        if !license.is_some_and(|l| {
-            l.missing.is_empty()
-                && l.notice
-                    .as_ref()
-                    .is_some_and(|text| !text.trim().is_empty() && notices.contains(text.as_str()))
-        }) {
-            findings.add(
-                "missing-notice",
-                &c.name,
-                &c.version,
-                "Missing notice or referenced license text",
-                &evidence,
-            )?;
-        }
-        if entry.source_ids.is_empty() {
-            findings.add(
-                "missing-source",
-                &c.name,
-                &c.version,
-                "No corresponding source identified",
-                entry,
-            )?;
-        }
-        for id in &entry.source_ids {
-            match sources
-                .sources
-                .iter()
-                .find(|s| &s.id == id)
-                .map(|s| &s.content)
-            {
-                Some(SourceContent::Included(_)) => (),
-                Some(SourceContent::Exempt(exemption)) => findings.add(
-                    "source-exemption",
-                    &c.name,
-                    &c.version,
-                    &format!("{} {}: {}", id.name, id.version, exemption.reason),
-                    &(entry, exemption),
-                )?,
-                None => findings.add(
-                    "missing-source",
-                    &c.name,
-                    &c.version,
-                    &format!("Missing {} {}", id.name, id.version),
-                    entry,
-                )?,
-            }
-        }
-    }
-    for (prefix, excluded) in [
-        ("sbom", Distribution::Bundle),
-        ("bundle", Distribution::Image),
-    ] {
-        for format in ["cdx", "spdx"] {
-            let filename = format!("{prefix}.{format}.json");
-            let packages: BTreeSet<_> = import::read(&dir.join(&filename))?
-                .into_iter()
-                .map(|c| (c.name, c.version))
-                .collect();
-            for entry in &inventory.components {
-                let c = &entry.component;
-                let included = packages.contains(&(c.name.clone(), c.version.clone()));
-                if included == (c.distribution == Some(excluded)) {
-                    findings.add(
-                        if included {
-                            "unexpected-sbom"
-                        } else {
-                            "missing-sbom"
-                        },
-                        &c.name,
-                        &c.version,
-                        &filename,
-                        entry,
-                    )?;
-                }
-            }
-        }
-    }
-    for path in &files.missing {
-        findings.add(
-            "missing-file",
-            path,
-            "",
-            "Declared path absent from release",
-            path,
-        )?;
-    }
-    for file in &files.files {
-        let path = file.path.as_str();
-        let version = file.sha256.as_deref().unwrap_or("");
-        let owners = file.owners.join(", ");
-        if file.owners.is_empty() {
-            if file.tree != "rootfs" || path.contains("/firmware/") || path.starts_with("/boot/") {
-                findings.add(
-                    "unowned-firmware",
-                    path,
-                    version,
-                    "No owner for boot or firmware file",
-                    file,
-                )?;
-            } else if file.target.is_none()
-                && (file.mode & 0o111 != 0 || path.ends_with(".so") || path.contains(".so."))
-            {
-                findings.add(
-                    "unowned-executable",
-                    path,
-                    version,
-                    "No owner for executable or library",
-                    file,
-                )?;
-            }
-        }
-        if file.owners.len() > 1 {
-            findings.add("multiple-owners", path, version, &owners, file)?;
-        }
-        if file.modified == Some(true) {
-            findings.add("modified-file", path, version, &owners, file)?;
-        } else if file.modified.is_none() && file.target.is_none() {
-            findings.add(
-                "unverified-file",
-                path,
-                version,
-                "No independent package checksum",
-                file,
-            )?;
-        }
-    }
+    let distribution = check_components(
+        &mut findings,
+        &inventory,
+        &licenses,
+        &notices,
+        &sources,
+        &files,
+    )?;
+    check_sboms(&mut findings, &inventory, dir)?;
+    check_files(&mut findings, &files, &inventory)?;
     for review in policy.reviews.iter().flatten() {
         if !findings.items.iter().any(|f| {
             f.review
@@ -325,4 +140,261 @@ impl Findings<'_> {
         });
         Ok(())
     }
+}
+
+fn validate(policy: &ComplianceConfig) -> BakeryResult<()> {
+    for code in policy.policy.iter().flat_map(|m| m.keys()) {
+        if !CODES.contains(&code.as_str()) {
+            bail!("unknown policy code {code}");
+        }
+    }
+    let mut seen = BTreeSet::new();
+    for review in policy.reviews.iter().flatten() {
+        if !seen.insert(&review.evidence) {
+            bail!("duplicate review for {}", review.subject);
+        }
+        if !CODES.contains(&review.code.as_str()) {
+            bail!("unknown reviewed finding {}", review.code);
+        }
+        if review.license.is_some() && review.code != "unknown-license" {
+            bail!("only unknown-license reviews accept a license conclusion");
+        }
+        if review.reason.trim().is_empty() {
+            bail!("review requires a reason");
+        }
+        if let Some(license) = &review.license {
+            spdx::Expression::parse(license).whatever("invalid reviewed license")?;
+        }
+    }
+    Ok(())
+}
+
+fn check_components(
+    findings: &mut Findings,
+    inventory: &Inventory,
+    licenses: &LicenseReport,
+    notices: &str,
+    sources: &SourceManifest,
+    files: &FileInventory,
+) -> BakeryResult<BTreeMap<Str, u64>> {
+    let mut owned = BTreeMap::<&Str, Vec<_>>::new();
+    for file in &files.files {
+        for owner in &file.owners {
+            owned.entry(owner).or_default().push(file);
+        }
+    }
+    let mut distribution = BTreeMap::<Str, u64>::new();
+    for conflict in &inventory.conflicts {
+        findings.add(
+            "conflict",
+            conflict,
+            "",
+            "Inconsistent component metadata",
+            conflict,
+        )?;
+    }
+    for entry in &inventory.components {
+        let c = &entry.component;
+        let license = licenses.packages.iter().find(|p| {
+            p.name == c.name
+                && p.version == c.version
+                && c.architecture.as_ref().is_none_or(|a| a == &p.architecture)
+        });
+        let linked: Vec<_> = sources
+            .sources
+            .iter()
+            .filter(|s| entry.source_ids.contains(&s.id))
+            .collect();
+        let fingerprint = serde_json::to_vec(&(owned.get(&c.name), linked))
+            .whatever("unable to encode component evidence")?;
+        let evidence = (entry, license, hex::encode(Sha256::digest(fingerprint)));
+        if entry.origin.is_empty() || entry.origin == "syft" {
+            findings.add(
+                "missing-origin",
+                &c.name,
+                &c.version,
+                "No build declaration or package origin",
+                &evidence,
+            )?;
+        }
+        let mut expression = license
+            .and_then(|l| l.conclusion.as_deref())
+            .or(c.license.as_deref());
+        if expression.is_none() {
+            if let Some(l) = license.filter(|l| !l.paragraphs.is_empty()) {
+                let labels: BTreeSet<_> = l.paragraphs.iter().map(|p| p.spdx.as_deref()).collect();
+                if labels.len() == 1 {
+                    expression = labels.into_iter().next().flatten();
+                }
+            }
+        }
+        let mut label = expression.unwrap_or("Unresolved").to_owned();
+        if expression.is_none() {
+            findings.add(
+                "unknown-license",
+                &c.name,
+                &c.version,
+                "No unambiguous license conclusion",
+                &evidence,
+            )?;
+            if let Some(review) = findings
+                .items
+                .last()
+                .and_then(|f| f.review.as_ref())
+                .and_then(|r| r.license.as_ref())
+            {
+                label = review.to_string();
+            }
+        }
+        *distribution.entry(label.into()).or_default() += 1;
+        if !license.is_some_and(|l| {
+            l.missing.is_empty()
+                && l.notice
+                    .as_ref()
+                    .is_some_and(|text| !text.trim().is_empty() && notices.contains(text.as_str()))
+        }) {
+            findings.add(
+                "missing-notice",
+                &c.name,
+                &c.version,
+                "Missing notice or referenced license text",
+                &evidence,
+            )?;
+        }
+        if entry.source_ids.is_empty() {
+            findings.add(
+                "missing-source",
+                &c.name,
+                &c.version,
+                "No corresponding source identified",
+                &evidence,
+            )?;
+        }
+        for id in &entry.source_ids {
+            match sources
+                .sources
+                .iter()
+                .find(|s| &s.id == id)
+                .map(|s| &s.content)
+            {
+                Some(SourceContent::Included(_)) => (),
+                Some(SourceContent::Exempt(exemption)) => findings.add(
+                    "source-exemption",
+                    &c.name,
+                    &c.version,
+                    &format!("{} {}: {}", id.name, id.version, exemption.reason),
+                    &(&evidence, exemption),
+                )?,
+                None => findings.add(
+                    "missing-source",
+                    &c.name,
+                    &c.version,
+                    &format!("Missing {} {}", id.name, id.version),
+                    &evidence,
+                )?,
+            }
+        }
+    }
+    Ok(distribution)
+}
+
+fn check_sboms(findings: &mut Findings, inventory: &Inventory, dir: &Path) -> BakeryResult<()> {
+    for (prefix, excluded) in [
+        ("sbom", Distribution::Bundle),
+        ("bundle", Distribution::Image),
+    ] {
+        for format in ["cdx", "spdx"] {
+            let filename = format!("{prefix}.{format}.json");
+            let packages: BTreeSet<_> = import::read(&dir.join(&filename))?
+                .into_iter()
+                .map(|c| (c.name, c.version))
+                .collect();
+            for entry in &inventory.components {
+                let c = &entry.component;
+                let included = packages.contains(&(c.name.clone(), c.version.clone()));
+                if included == (c.distribution == Some(excluded)) {
+                    findings.add(
+                        if included {
+                            "unexpected-sbom"
+                        } else {
+                            "missing-sbom"
+                        },
+                        &c.name,
+                        &c.version,
+                        &filename,
+                        entry,
+                    )?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn check_files(
+    findings: &mut Findings,
+    files: &FileInventory,
+    inventory: &Inventory,
+) -> BakeryResult<()> {
+    for path in &files.missing {
+        let owners: Vec<_> = inventory
+            .components
+            .iter()
+            .filter(|entry| {
+                entry
+                    .component
+                    .files
+                    .as_ref()
+                    .is_some_and(|paths| paths.contains(path))
+            })
+            .collect();
+        findings.add(
+            "missing-file",
+            path,
+            "",
+            "Declared path absent from release",
+            &owners,
+        )?;
+    }
+    for file in &files.files {
+        let path = file.path.as_str();
+        let version = file.sha256.as_deref().unwrap_or("");
+        let owners = file.owners.join(", ");
+        if file.owners.is_empty() {
+            if file.tree != "rootfs" || path.contains("/firmware/") || path.starts_with("/boot/") {
+                findings.add(
+                    "unowned-firmware",
+                    path,
+                    version,
+                    "No owner for boot or firmware file",
+                    file,
+                )?;
+            } else if file.target.is_none()
+                && (file.mode & 0o111 != 0 || path.ends_with(".so") || path.contains(".so."))
+            {
+                findings.add(
+                    "unowned-executable",
+                    path,
+                    version,
+                    "No owner for executable or library",
+                    file,
+                )?;
+            }
+        }
+        if file.owners.len() > 1 {
+            findings.add("multiple-owners", path, version, &owners, file)?;
+        }
+        if file.modified == Some(true) {
+            findings.add("modified-file", path, version, &owners, file)?;
+        } else if file.modified.is_none() && file.target.is_none() {
+            findings.add(
+                "unverified-file",
+                path,
+                version,
+                "No independent package checksum",
+                file,
+            )?;
+        }
+    }
+    Ok(())
 }

@@ -1,9 +1,11 @@
 """Verify release evidence against a miniature system with no network inputs."""
 
 import json
+import subprocess
 import tarfile
 from pathlib import Path
 
+import pytest
 from rugix_testkit import BakeryBuilder
 
 NOTICE = """Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
@@ -306,3 +308,61 @@ PATH="/tmp:$PATH" RECIPE_PARAM_VERSION=v1 RECIPE_PARAM_USE_MUSL=true \\
     ctrl = components["rugix-ctrl"]
     assert ctrl["version"] == "1.2.3"
     assert ctrl["source-url"].endswith("/archive/refs/tags/v1.2.3.tar.gz")
+
+
+def test_check_release(env_project: BakeryBuilder) -> None:
+    """Check policy failure, exact review, stale review and offline tampering."""
+    project = env_project.project_dir
+    output = setup_debian_device(
+        project,
+        """
+[systems.device.compliance]
+enabled = true
+policy.unowned-executable = "error"
+[systems.device.sources]
+exemptions.debian = { app = "fixture", copy = "fixture", legacy = "fixture", changed = "fixture" }
+""",
+    )
+    step = project / "recipes/base/steps/00-run.sh"
+    with step.open("a") as script:
+        script.write(
+            """mkdir -p usr/bin var/lib/dpkg/info
+echo 'payload' >'usr/bin/<executable>'
+chmod +x 'usr/bin/<executable>'
+echo 'modified' >usr/bin/app
+echo /usr/bin/app >var/lib/dpkg/info/app.list
+echo 'd41d8cd98f00b204e9800998ecf8427e  usr/bin/app' >var/lib/dpkg/info/app.md5sums
+"""
+        )
+    bake = ["bake", "system", "device"]
+    check = ["check-release", "build/device"]
+    with pytest.raises(subprocess.CalledProcessError):
+        env_project.run(bake)
+    report = json.loads((output / "compliance.json").read_bytes())
+    assert report["errors"] == 1
+    findings = {f["code"]: f for f in report["findings"]}
+    assert findings["modified-file"]["subject"] == "/usr/bin/app"
+    assert "missing-notice" in findings
+    assert "source-exemption" in findings
+    html = (output / "compliance.html").read_text()
+    assert "&lt;executable&gt;" in html and "<executable>" not in html
+    with pytest.raises(subprocess.CalledProcessError):
+        env_project.run(check)
+    finding = findings["unowned-executable"]
+    with (project / "rugix-bakery.toml").open("a") as config:
+        config.write("\n[[systems.device.compliance.reviews]]\n")
+        for field in ("code", "subject", "version", "evidence"):
+            config.write(f"{field} = {json.dumps(finding[field])}\n")
+        config.write('reason = "Approved test fixture"\n')
+    env_project.run(bake)
+    env_project.run(check)
+    assert "Approved test fixture" in (output / "compliance.html").read_text()
+    (output / "notices.txt").write_text("tampered")
+    with pytest.raises(subprocess.CalledProcessError):
+        env_project.run(check)
+    step.write_text(step.read_text().replace("payload", "updated payload"))
+    with pytest.raises(subprocess.CalledProcessError):
+        env_project.run(bake)
+    report = json.loads((output / "compliance.json").read_bytes())
+    assert report["errors"] == 1
+    assert any(f["code"] == "stale-review" for f in report["findings"])

@@ -13,11 +13,16 @@ fn escape(text: &str) -> String {
 }
 
 pub fn render(report: &ComplianceReport) -> String {
-    let mut out = String::from(
-        r#"<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Release evidence</title><style>body{font:16px/1.5 system-ui;margin:4% auto;max-width:76rem;padding:1rem;color:#17233a}h1,h2{color:#165a57}table{border-collapse:collapse;width:100%;margin-bottom:2rem}th,td{text-align:left;vertical-align:top;padding:.6rem;border-bottom:1px solid #ccc;overflow-wrap:anywhere}th{background:#e8f4f2}code{font-size:.8rem}a{color:#005d8a}</style>"#,
-    );
+    let mut out = String::from(include_str!("header.html"));
     let ctx = &report.context;
-    write!(out,"<h1>{} · {}</h1><p>{} · {} components · {} files · {} policy errors</p><p>These checks describe available evidence. Legal review remains a separate step.</p>",escape(&ctx.system),escape(&ctx.release_version),ctx.architecture.as_str(),report.inventory.components.len(),report.files,report.errors).unwrap();
+    let system = escape(&ctx.system);
+    let version = escape(&ctx.release_version);
+    let arch = ctx.architecture.as_str();
+    let count = report.inventory.components.len();
+    write!(out,"<h1>{system} · {version}</h1><p>{arch} · {count} components · {} files · {} policy errors</p>", report.files,report.errors).unwrap();
+    out.push_str(
+        "<p>These checks describe available evidence. Legal review remains a separate step.</p>",
+    );
     out.push_str("<h2>Release evidence</h2>");
     for name in super::EVIDENCE {
         write!(out, "<a href=\"{name}\">{name}</a> ").unwrap();
