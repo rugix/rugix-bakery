@@ -37,7 +37,10 @@ See [component declarations](../components/README.md).
 The file inventory covers the root filesystem and the boot and configuration
 trees prepared for image assembly. Custom image rules can add files after
 these trees are prepared. Inspect such changes separately. File ownership
-comes from dpkg and explicit declarations. Bakery records SHA-256 digests
+comes from dpkg and explicit declarations. Declare individual files.
+Paths under `/boot/` and `/config/` in component declarations refer to the
+separate boot and configuration trees. Debian paths always refer to the root
+filesystem. Bakery records SHA-256 digests
 and uses the package's MD5 checksums to detect changes where available.
 
 ## Record a Review
@@ -66,7 +69,7 @@ Retain the complete release directory and protect `manifest.json` separately.
 From a project with Bakery available locally, run the following command.
 
 ```sh
-./run-bakery check-release build/device
+cmp /trusted/device/manifest.json build/device/manifest.json && \\\n    ./run-bakery check-release build/device
 ```
 
 Bakery compares published outputs with the trusted manifest, checks source

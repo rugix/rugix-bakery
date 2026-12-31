@@ -24,20 +24,15 @@ pub fn assemble(
     context: ExecutionContext,
     selection: &super::ArtifactSelection,
 ) -> BakeryResult<()> {
-    let mut expanded;
-    let enabled = config
-        .compliance
-        .as_ref()
-        .is_some_and(|c| c.enabled.unwrap_or(true));
-    let config = if enabled {
-        expanded = config.clone();
+    let mut expanded = config.clone();
+    expanded.compliance = expanded.compliance.filter(|c| c.enabled.unwrap_or(true));
+    let enabled = expanded.compliance.is_some();
+    if enabled {
         expanded.components.get_or_insert_default();
         expanded.licenses.get_or_insert_default();
         expanded.sources.get_or_insert_default();
-        &expanded
-    } else {
-        config
-    };
+    }
+    let config = &expanded;
     let products = config
         .bundle
         .as_ref()

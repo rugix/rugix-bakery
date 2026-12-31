@@ -89,11 +89,7 @@ pub fn plan_evidence(
             pipeline.insert(name.into(), reports[key].clone());
         }
     }
-    if let Some(policy) = config
-        .compliance
-        .as_ref()
-        .filter(|c| c.enabled.unwrap_or(true))
-    {
+    if let Some(policy) = config.compliance.as_ref() {
         let mut trees = BTreeMap::from([
             ("rootfs".into(), inputs["rootfs"].clone()),
             ("inventory".into(), pipeline["components.json"].clone()),
@@ -205,12 +201,7 @@ impl Pipeline {
             ("sbom.spdx.json".into(), ArtifactKind::File),
             ("sbom.cdx.json".into(), ArtifactKind::File),
         ]);
-        if self
-            .config
-            .compliance
-            .as_ref()
-            .is_some_and(|c| c.enabled.unwrap_or(true))
-        {
+        if self.config.compliance.is_some() {
             outputs.insert("audit-boot".into(), ArtifactKind::Directory);
             outputs.insert("audit-config".into(), ArtifactKind::Directory);
         }
@@ -483,12 +474,7 @@ impl Pipeline {
             ("sbom.spdx.json".into(), sbom["spdx"].clone()),
             ("sbom.cdx.json".into(), sbom["cyclonedx"].clone()),
         ]);
-        if self
-            .config
-            .compliance
-            .as_ref()
-            .is_some_and(|c| c.enabled.unwrap_or(true))
-        {
+        if self.config.compliance.is_some() {
             outputs.insert("audit-boot".into(), boot["boot"].clone());
             outputs.insert("audit-config".into(), inputs["config"].clone());
         }

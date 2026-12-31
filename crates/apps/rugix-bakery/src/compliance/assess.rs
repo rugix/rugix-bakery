@@ -16,6 +16,7 @@ use crate::config::compliance::{
 use crate::config::components::{Distribution, Inventory};
 use crate::config::licenses::LicenseReport;
 use crate::config::sources::{SourceContent, SourceManifest};
+use crate::rules::inventory::Identity;
 use crate::BakeryResult;
 
 const CODES: &[&str] = &[
@@ -41,6 +42,9 @@ pub fn assess(dir: &Path, policy: ComplianceConfig) -> BakeryResult<ComplianceRe
     let inventory: Inventory = crate::config::load_json(&dir.join("components.json"))?;
     let licenses: LicenseReport = crate::config::load_json(&dir.join("licenses.json"))?;
     let notices = fs::read_to_string(dir.join("notices.txt")).whatever("unable to read notices")?;
+    if notices != crate::rules::licenses::render_notices(&licenses) {
+        bail!("notices.txt differs from the original attribution or shared texts in licenses.json");
+    }
     let files: FileInventory = crate::config::load_json(&dir.join("files.json"))?;
     if inventory.version != 1 || licenses.version != 1 || files.version != 1 {
         bail!("unsupported release evidence version");
@@ -50,14 +54,7 @@ pub fn assess(dir: &Path, policy: ComplianceConfig) -> BakeryResult<ComplianceRe
         policy: &policy,
         items: Vec::new(),
     };
-    let distribution = check_components(
-        &mut findings,
-        &inventory,
-        &licenses,
-        &notices,
-        &sources,
-        &files,
-    )?;
+    let distribution = check_components(&mut findings, &inventory, &licenses, &sources, &files)?;
     check_sboms(&mut findings, &inventory, dir)?;
     check_files(&mut findings, &files, &inventory)?;
     for review in policy.reviews.iter().flatten() {
@@ -75,6 +72,9 @@ pub fn assess(dir: &Path, policy: ComplianceConfig) -> BakeryResult<ComplianceRe
             )?;
         }
     }
+    findings
+        .items
+        .sort_by_key(|item| (item.review.is_some(), item.severity != Severity::Error));
     let errors = findings
         .items
         .iter()
@@ -173,7 +173,6 @@ fn check_components(
     findings: &mut Findings,
     inventory: &Inventory,
     licenses: &LicenseReport,
-    notices: &str,
     sources: &SourceManifest,
     files: &FileInventory,
 ) -> BakeryResult<BTreeMap<Str, u64>> {
@@ -184,13 +183,20 @@ fn check_components(
         }
     }
     let mut distribution = BTreeMap::<Str, u64>::new();
+    let digest = if inventory.conflicts.is_empty() {
+        String::new()
+    } else {
+        let bytes = serde_json::to_vec(&inventory.components)
+            .whatever("unable to encode conflicting evidence")?;
+        hex::encode(Sha256::digest(bytes))
+    };
     for conflict in &inventory.conflicts {
         findings.add(
             "conflict",
             conflict,
             "",
             "Inconsistent component metadata",
-            conflict,
+            &(conflict, &digest),
         )?;
     }
     for entry in &inventory.components {
@@ -251,7 +257,7 @@ fn check_components(
             l.missing.is_empty()
                 && l.notice
                     .as_ref()
-                    .is_some_and(|text| !text.trim().is_empty() && notices.contains(text.as_str()))
+                    .is_some_and(|text| !text.trim().is_empty())
         }) {
             findings.add(
                 "missing-notice",
@@ -305,26 +311,37 @@ fn check_sboms(findings: &mut Findings, inventory: &Inventory, dir: &Path) -> Ba
     ] {
         for format in ["cdx", "spdx"] {
             let filename = format!("{prefix}.{format}.json");
-            let packages: BTreeSet<_> = import::read(&dir.join(&filename))?
-                .into_iter()
-                .map(|c| (c.name, c.version))
-                .collect();
+            let mut packages = import::read(&dir.join(&filename))?;
             for entry in &inventory.components {
                 let c = &entry.component;
-                let included = packages.contains(&(c.name.clone(), c.version.clone()));
-                if included == (c.distribution == Some(excluded)) {
-                    findings.add(
-                        if included {
-                            "unexpected-sbom"
-                        } else {
-                            "missing-sbom"
-                        },
-                        &c.name,
-                        &c.version,
-                        &filename,
-                        entry,
-                    )?;
+                if c.distribution == Some(excluded) {
+                    continue;
                 }
+                let expected = Identity::entry(entry);
+                let mut matching = packages.iter().enumerate().filter(|(_, package)| {
+                    let id = Identity {
+                        name: &package.name,
+                        version: &package.version,
+                        architecture: package.architecture.as_deref(),
+                        purl: package.purl.as_deref(),
+                        debian: false,
+                    };
+                    expected.matches(id) && (expected.purl.is_none() || expected.purl == id.purl)
+                });
+                if let Some((index, _)) = matching.next().filter(|_| matching.next().is_none()) {
+                    packages.swap_remove(index);
+                } else {
+                    findings.add("missing-sbom", &c.name, &c.version, &filename, entry)?;
+                }
+            }
+            for extra in packages {
+                findings.add(
+                    "unexpected-sbom",
+                    &extra.name,
+                    &extra.version,
+                    &filename,
+                    &extra,
+                )?;
             }
         }
     }
@@ -386,7 +403,7 @@ fn check_files(
         }
         if file.modified == Some(true) {
             findings.add("modified-file", path, version, &owners, file)?;
-        } else if file.modified.is_none() && file.target.is_none() {
+        } else if file.modified.is_none() && file.target.is_none() && !file.owners.is_empty() {
             findings.add(
                 "unverified-file",
                 path,
@@ -397,4 +414,47 @@ fn check_files(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::components::{Component, Entry};
+
+    /// An extra package must not satisfy the missing architecture, in either format.
+    #[test]
+    fn multiarch_sboms() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut inventory = Inventory::new(1, Default::default(), Default::default());
+        for arch in ["amd64", "armhf"] {
+            let mut c = Component::new("lib", "1");
+            c.architecture = Some(arch.into());
+            c.purl = Some(format!("pkg:deb/debian/lib@1?arch={arch}").into());
+            inventory.components.push(Entry::new(
+                c,
+                "dpkg",
+                Default::default(),
+                Default::default(),
+            ));
+        }
+        for prefix in ["sbom", "bundle"] {
+            fs::write(dir.path().join(format!("{prefix}.cdx.json")),r#"{"bomFormat":"CycloneDX","components":[
+                {"type":"library","name":"lib","version":"1","purl":"pkg:deb/debian/lib@1?arch=amd64"},
+                {"type":"library","name":"other","version":"1"}]}"#).unwrap();
+            fs::write(dir.path().join(format!("{prefix}.spdx.json")),r#"{"spdxVersion":"SPDX-2.3","packages":[
+                {"name":"lib","versionInfo":"1","externalRefs":[{"referenceType":"purl","referenceLocator":"pkg:deb/debian/lib@1?arch=amd64"}]},
+                {"name":"other","versionInfo":"1"}]}"#).unwrap();
+        }
+        let policy = ComplianceConfig::default();
+        let mut findings = Findings {
+            policy: &policy,
+            items: Vec::new(),
+        };
+        check_sboms(&mut findings, &inventory, dir.path()).unwrap();
+        assert_eq!(findings.items.len(), 8);
+        for pair in findings.items.chunks_exact(2) {
+            assert_eq!(pair[0].code, "missing-sbom");
+            assert_eq!(pair[1].code, "unexpected-sbom");
+        }
+    }
 }

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Enable `[systems.device.compliance]` to inspect shipped files, verify release
+  evidence and enforce review decisions. Use `./run-bakery check-release build/device`
+  with a locally available Bakery image. See the [release checks guide](container/repositories/core/rules/compliance-report/README.md).
+
 - When collecting sources with `core/rpi-include-firmware`, exempt each
   EEPROM binary with a reason. For example, set
   `systems.device.sources.exemptions.declared."rpi-pieeprom.upd"` to the

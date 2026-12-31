@@ -1,6 +1,8 @@
 """Verify release evidence against a miniature system with no network inputs."""
 
+import hashlib
 import json
+import shutil
 import subprocess
 import tarfile
 from pathlib import Path
@@ -323,6 +325,9 @@ policy.unowned-executable = "error"
 exemptions.debian = { app = "fixture", copy = "fixture", legacy = "fixture", changed = "fixture" }
 """,
     )
+    shutil.copyfile(
+        Path(__file__).parents[1] / "container/run-bakery", project / "run-bakery"
+    )
     step = project / "recipes/base/steps/00-run.sh"
     with step.open("a") as script:
         script.write(
@@ -330,8 +335,15 @@ exemptions.debian = { app = "fixture", copy = "fixture", legacy = "fixture", cha
 echo 'payload' >'usr/bin/<executable>'
 chmod +x 'usr/bin/<executable>'
 echo 'modified' >usr/bin/app
-echo /usr/bin/app >var/lib/dpkg/info/app.list
-echo 'd41d8cd98f00b204e9800998ecf8427e  usr/bin/app' >var/lib/dpkg/info/app.md5sums
+ln -s usr/bin bin
+chmod +x usr/bin/app
+mkdir -p boot "$RUGIX_LAYER_DIR/roots/boot"
+echo 'boot' >"$RUGIX_LAYER_DIR/roots/boot/start"
+echo 'root' >boot/start
+echo /bin/app >var/lib/dpkg/info/app.list
+echo /boot/start >>var/lib/dpkg/info/app.list
+echo 'd41d8cd98f00b204e9800998ecf8427e  bin/app' >var/lib/dpkg/info/app.md5sums
+echo 'd41d8cd98f00b204e9800998ecf8427e  usr/bin/removed' >>var/lib/dpkg/info/app.md5sums
 """
         )
     bake = ["bake", "system", "device"]
@@ -342,6 +354,11 @@ echo 'd41d8cd98f00b204e9800998ecf8427e  usr/bin/app' >var/lib/dpkg/info/app.md5s
     assert report["errors"] == 1
     findings = {f["code"]: f for f in report["findings"]}
     assert findings["modified-file"]["subject"] == "/usr/bin/app"
+    assert findings["missing-file"]["subject"] == "/usr/bin/removed"
+    assert findings["unowned-firmware"]["subject"] == "/boot/start"
+    files = json.loads((output / "files.json").read_bytes())["files"]
+    owners = {f["tree"]: f["owners"] for f in files if f["path"] == "/boot/start"}
+    assert owners == {"rootfs": ["app"], "boot": []}
     assert "missing-notice" in findings
     assert "source-exemption" in findings
     html = (output / "compliance.html").read_text()
@@ -357,7 +374,15 @@ echo 'd41d8cd98f00b204e9800998ecf8427e  usr/bin/app' >var/lib/dpkg/info/app.md5s
     env_project.run(bake)
     env_project.run(check)
     assert "Approved test fixture" in (output / "compliance.html").read_text()
-    (output / "notices.txt").write_text("tampered")
+    notices = output / "notices.txt"
+    notices.write_text(notices.read_text().replace("Shared text", "tampered"))
+    with pytest.raises(subprocess.CalledProcessError):
+        env_project.run(check)
+    # Even a newly computed outer digest cannot hide a missing shared license.
+    manifest = output / "manifest.json"
+    data = json.loads(manifest.read_bytes())
+    data["outputs"]["notices.txt"] = hashlib.sha256(notices.read_bytes()).hexdigest()
+    manifest.write_text(json.dumps(data))
     with pytest.raises(subprocess.CalledProcessError):
         env_project.run(check)
     step.write_text(step.read_text().replace("payload", "updated payload"))

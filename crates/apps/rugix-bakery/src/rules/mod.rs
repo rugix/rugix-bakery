@@ -18,7 +18,7 @@ mod bundles;
 mod disk;
 mod filesystems;
 mod integrity;
-mod inventory;
+pub(crate) mod inventory;
 mod layout;
 pub mod licenses;
 mod sbom;

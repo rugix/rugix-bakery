@@ -26,24 +26,40 @@ struct Claims {
 pub fn execute() -> BakeryResult<()> {
     let inputs = Path::new("/run/rugix/bakery/work/inputs");
     let inventory: Inventory = crate::config::load_json(&inputs.join("inventory"))?;
-    let mut claims = debian(&inputs.join("rootfs"))?;
-    for entry in inventory.components {
-        let component = entry.component;
-        for path in component.files.into_iter().flatten() {
-            let claim = claims.entry(path.to_string()).or_default();
-            claim.owners.insert(component.name.clone());
-            claim.declared = true;
-        }
-    }
-    let mut inventory = FileInventory::new(1, Default::default(), Default::default());
+    let mut result = FileInventory::new(1, Default::default(), Default::default());
     for tree in ["rootfs", "boot", "config"] {
-        walk(&inputs.join(tree), tree, &mut claims, &mut inventory)?;
-    }
-    for (path, claim) in claims {
-        if claim.declared {
-            inventory.missing.push(path.into());
+        let root = inputs.join(tree);
+        let mut claims = if tree == "rootfs" {
+            debian(&root)?
+        } else {
+            BTreeMap::new()
+        };
+        for entry in &inventory.components {
+            for path in entry.component.files.iter().flatten() {
+                let (owner_tree, relative) = if let Some(rest) = path.strip_prefix("/boot/") {
+                    ("boot", rest)
+                } else if let Some(rest) = path.strip_prefix("/config/") {
+                    ("config", rest)
+                } else {
+                    ("rootfs", path.as_str())
+                };
+                if tree != owner_tree {
+                    continue;
+                }
+                let key = physical(&root, relative)?;
+                let claim = claims.entry(key).or_default();
+                claim.owners.insert(entry.component.name.clone());
+                claim.declared = true;
+            }
+        }
+        walk(&root, tree, &mut claims, &mut result)?;
+        for (path, claim) in claims {
+            if claim.declared || !claim.checksums.is_empty() {
+                result.missing.push(display_path(tree, &path).into());
+            }
         }
     }
+    let mut inventory = result;
     inventory
         .files
         .sort_by(|a, b| (&a.path, &a.tree).cmp(&(&b.path, &b.tree)));
@@ -51,6 +67,48 @@ pub fn execute() -> BakeryResult<()> {
         Path::new("/run/rugix/bakery/work/outputs/files.json"),
         &inventory,
     )
+}
+
+fn display_path(tree: &str, relative: &str) -> String {
+    if tree == "rootfs" {
+        format!("/{relative}")
+    } else {
+        format!("/{tree}/{relative}")
+    }
+}
+
+/// Resolve directory aliases such as /bin -> usr/bin, keeping the final
+/// symlink itself as the claimed object. Never follow links outside the tree.
+fn physical(root: &Path, path: &str) -> BakeryResult<String> {
+    let relative = path.trim_start_matches('/');
+    let path = Path::new(relative);
+    let Some(name) = path.file_name() else {
+        return Ok(relative.to_owned());
+    };
+    let parent = path.parent().and_then(Path::to_str).unwrap_or("");
+    if parent.is_empty() {
+        return Ok(relative.to_owned());
+    }
+    let directory = match packages::resolve(root, parent) {
+        Ok(path) => path,
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+            ) =>
+        {
+            return Ok(relative.to_owned())
+        }
+        Err(error) => return Err(error).whatever("unable to resolve package path"),
+    };
+    let physical = directory
+        .strip_prefix(root)
+        .whatever("package path outside filesystem")?
+        .join(name);
+    Ok(physical
+        .to_str()
+        .ok_or_else(|| whatever!("invalid package path"))?
+        .to_owned())
 }
 
 fn debian(root: &Path) -> BakeryResult<BTreeMap<String, Claims>> {
@@ -64,13 +122,13 @@ fn debian(root: &Path) -> BakeryResult<BTreeMap<String, Claims>> {
             for line in contents.lines() {
                 if suffix == "list" {
                     claims
-                        .entry(line.to_owned())
+                        .entry(physical(root, line)?)
                         .or_default()
                         .owners
                         .insert(package.name.clone());
                 } else if let Some((hash, path)) = line.split_once("  ") {
                     let claim = claims
-                        .entry(format!("/{}", path.trim_start_matches("./")))
+                        .entry(physical(root, path.trim_start_matches("./"))?)
                         .or_default();
                     claim.owners.insert(package.name.clone());
                     claim.checksums.insert(hash.to_owned());
@@ -110,21 +168,22 @@ fn walk(
             let file = file.whatever("unable to enumerate files")?;
             let path = file.path();
             let metadata = file.metadata().whatever("unable to read file metadata")?;
-            if metadata.is_dir() {
-                pending.push(path);
-                continue;
-            }
             let relative = path
                 .strip_prefix(root)
                 .expect("path belongs to tree")
                 .to_str()
                 .ok_or_else(|| whatever!("non-UTF-8 file name {path:?}"))?;
-            let name = if tree == "rootfs" {
-                format!("/{relative}")
-            } else {
-                format!("/{tree}/{relative}")
-            };
-            let claim = claims.remove(&name).unwrap_or_default();
+            let name = display_path(tree, relative);
+            if metadata.is_dir() {
+                if claims.get(relative).is_some_and(|c| c.declared) {
+                    reportify::bail!(
+                        "component file {name} is a directory. Declare individual files"
+                    );
+                }
+                pending.push(path);
+                continue;
+            }
+            let claim = claims.remove(relative).unwrap_or_default();
             let mut record = FileRecord {
                 path: name.into(),
                 tree: tree.into(),

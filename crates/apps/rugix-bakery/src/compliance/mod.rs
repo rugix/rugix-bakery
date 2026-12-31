@@ -49,6 +49,10 @@ pub fn report() -> BakeryResult<()> {
 
 pub fn enforce(path: &Path) -> BakeryResult<()> {
     let report: ComplianceReport = crate::config::load_json(path)?;
+    enforce_report(&report)
+}
+
+fn enforce_report(report: &ComplianceReport) -> BakeryResult<()> {
     if report.errors > 0 {
         bail!(
             "{} release policy errors. Review the published compliance report.",
@@ -102,7 +106,7 @@ pub fn check_release(dir: &Path) -> BakeryResult<()> {
     {
         bail!("compliance report differs from release evidence");
     }
-    enforce(&path)?;
+    enforce_report(&saved)?;
     println!(
         "Verified {} outputs for {}. Review {} findings in compliance.json.",
         manifest.outputs.len(),
