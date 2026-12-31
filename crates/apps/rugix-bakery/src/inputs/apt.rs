@@ -57,7 +57,7 @@ pub fn prepare(store: &Store) -> BakeryResult<()> {
         symlink(Path::new(METHODS).join(name), dir.join(name))
             .whatever("unable to link APT method")?;
     }
-    let validity = if store.locked()? {
+    let validity = if store.frozen()? {
         "Acquire::Check-Valid-Until \"false\";"
     } else {
         ""

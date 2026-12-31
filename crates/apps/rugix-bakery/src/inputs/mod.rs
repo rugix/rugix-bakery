@@ -14,7 +14,7 @@ use reportify::{bail, whatever, ResultExt};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use sidex::types::Str;
+use sidex::types::{Seq, Str};
 
 use crate::config::inputs::{InputKind, Lockfile, Resolution};
 use crate::BakeryResult;
@@ -34,11 +34,13 @@ pub struct Session {
     _guard: File,
     state: Mutex<State>,
     pub archive: bool,
+    frozen: bool,
 }
 
 #[derive(Debug, Default)]
 struct State {
     locks: Entries,
+    targets: BTreeMap<Str, Seq<Str>>,
     used: Entries,
     secrets: BTreeSet<PathBuf>,
     consumers: BTreeMap<Str, BTreeSet<Str>>,
@@ -49,10 +51,10 @@ struct State {
 pub struct Store(pub PathBuf);
 
 impl Session {
-    pub fn open(project: &Path, locked: bool, archive: bool) -> BakeryResult<Self> {
+    pub fn open(project: &Path, frozen: bool, archive: bool) -> BakeryResult<Self> {
         let guard = exclusive(project)?;
         let lock_path = project.join(LOCK);
-        let locks = load(&lock_path, locked)?;
+        let state = State::load(&lock_path, frozen)?;
         let store = Store(project.join(".rugix/inputs"));
         for name in ["used", "entries"] {
             let path = store.0.join(name);
@@ -65,20 +67,21 @@ impl Session {
         fs::create_dir_all(&blobs).whatever("unable to create input store")?;
         // Helpers in chroots see the store but may not see the project directory.
         crate::utils::fs::assign_project_owner(project, &blobs)?;
-        write(&store.0.join("locked"), &locked)?;
+        write(&store.0.join("frozen"), &frozen)?;
         apt::prepare(&store)?;
-        for (key, entry) in &locks {
-            write(&store.path("entries", key), entry)?;
+        for (key, entry) in &state.locks {
+            // A normal build resolves mutable inputs once per invocation.
+            if frozen || entry.kind == InputKind::Generated {
+                write(&store.path("entries", key), entry)?;
+            }
         }
         Ok(Self {
             _guard: guard,
             store,
             lock_path,
             archive,
-            state: Mutex::new(State {
-                locks,
-                ..State::default()
-            }),
+            frozen,
+            state: Mutex::new(state),
         })
     }
 
@@ -93,7 +96,7 @@ impl Session {
             |_, _| Ok(Some(image.clone())),
         )?;
         if entry.value.as_deref() != Some(&image) {
-            bail!("Bakery image differs from the lock. Set RUGIX_BAKERY_IMAGE to the recorded reference or run lock update bakery");
+            bail!("Bakery image differs from the lock. Set RUGIX_BAKERY_IMAGE to the recorded reference or bake without --frozen");
         }
         self.commit("launcher")?;
         Ok(())
@@ -119,7 +122,9 @@ impl Session {
     pub fn can_reuse(&self, entries: &Entries) -> BakeryResult<bool> {
         let state = self.state.lock().expect("input ledger poisoned");
         for (key, entry) in entries {
-            if state.locks.get(key) != Some(entry) {
+            if (!self.frozen && entry.kind != InputKind::Generated)
+                || state.locks.get(key) != Some(entry)
+            {
                 return Ok(false);
             }
             if self.archive {
@@ -138,16 +143,16 @@ impl Session {
         let mut state = self.state.lock().expect("input ledger poisoned");
         let mut changed = false;
         for (key, entry) in entries {
-            match state.locks.get(key) {
-                Some(previous) if previous != entry => bail!("conflicting resolutions for {key}"),
-                Some(_) => (),
-                None => {
-                    if self.store.locked()? {
-                        bail!("missing locked input {key}");
-                    }
-                    state.locks.insert(key.clone(), entry.clone());
-                    changed = true;
-                }
+            let previous = state.locks.get(key);
+            if (self.frozen && previous != Some(entry))
+                || state.used.get(key).is_some_and(|used| used != entry)
+            {
+                bail!("conflicting resolutions for {key}");
+            }
+            // Persist identities across failed builds, but stage mutable inputs until success.
+            if entry.kind == InputKind::Generated && previous != Some(entry) {
+                state.locks.insert(key.clone(), entry.clone());
+                changed = true;
             }
             state.used.insert(key.clone(), entry.clone());
             state
@@ -156,10 +161,29 @@ impl Session {
                 .or_default()
                 .insert(label.into());
         }
-        if changed || !exists(&self.lock_path)? {
-            save(&self.lock_path, &state.locks)?;
+        if changed {
+            state.save(&self.lock_path)?;
         }
         Ok(())
+    }
+
+    /// Publish this invocation's resolutions and retire requests no target uses.
+    pub fn finish(&self, target: Str) -> BakeryResult<()> {
+        if self.frozen {
+            return Ok(());
+        }
+        let mut state = self.state.lock().expect("input ledger poisoned");
+        let State {
+            locks,
+            targets,
+            used,
+            ..
+        } = &mut *state;
+        targets.insert(target, used.keys().cloned().collect());
+        let live: BTreeSet<_> = targets.values().flat_map(|keys| keys.iter()).collect();
+        locks.retain(|key, entry| entry.kind == InputKind::Generated || live.contains(key));
+        locks.append(used);
+        state.save(&self.lock_path)
     }
 }
 
@@ -176,27 +200,6 @@ pub fn scope(project: &Path, directory: &Path, kind: &str) -> String {
         .and_then(Path::parent)
         .unwrap_or(Path::new(""));
     format!("{kind}/{}", prefix.join(name.as_ref()).display())
-}
-
-/// Invalidate resolutions for the next build. Identities require explicit editing.
-pub fn update(selector: Option<&str>) -> BakeryResult<()> {
-    let _guard = exclusive(Path::new("."))?;
-    let path = Path::new(LOCK);
-    let mut entries = load(path, true)?;
-    let count = entries.len();
-    entries.retain(|key, entry| {
-        entry.kind == InputKind::Generated
-            || selector.is_some_and(|s| {
-                key != s
-                    && !key
-                        .strip_prefix(s)
-                        .is_some_and(|suffix| suffix.starts_with(['/', '@']))
-            })
-    });
-    if entries.len() == count && selector.is_some() {
-        bail!("selector matched no updatable entries");
-    }
-    save(path, &entries)
 }
 
 enum Acquisition {
@@ -241,7 +244,7 @@ impl Store {
             }
             Some(entry)
         } else {
-            if self.locked()? {
+            if self.frozen()? {
                 bail!("missing locked input {key} ({request})");
             }
             None
@@ -263,7 +266,7 @@ impl Store {
             entry.clone()
         } else {
             if previous.is_some() && kind == InputKind::Environment {
-                bail!("missing or damaged tooling image for {key}. Restore .rugix/inputs/blobs from inputs.tar or run lock update environment");
+                bail!("missing or damaged tooling image for {key}. Restore .rugix/inputs/blobs from inputs.tar or bake without --frozen");
             }
             let dir = tempfile::tempdir_in(&self.0).whatever("unable to stage build input")?;
             let file = dir.path().join("input");
@@ -279,7 +282,10 @@ impl Store {
                 );
             }
             if previous.as_ref().is_some_and(|old| old != &entry) {
-                bail!("input {key} differs from its lockfile entry, refusing changed content");
+                if self.frozen()? {
+                    bail!("input {key} differs from its frozen lockfile entry");
+                }
+                bail!("input {key} changed during this build");
             }
             if let Some(digest) = &entry.sha256 {
                 // Identical bytes share one blob, even across producers with different modes.
@@ -317,8 +323,8 @@ impl Store {
             .join(hex::encode(Sha256::digest(key.as_bytes())))
     }
 
-    pub fn locked(&self) -> BakeryResult<bool> {
-        read(&self.0.join("locked"))
+    pub fn frozen(&self) -> BakeryResult<bool> {
+        read(&self.0.join("frozen"))
     }
 }
 
@@ -343,33 +349,65 @@ pub fn exists(path: &Path) -> BakeryResult<bool> {
         .whatever_with(|_| format!("unable to inspect input {path:?}"))
 }
 
-fn load(path: &Path, required: bool) -> BakeryResult<Entries> {
-    if !required && !exists(path)? {
-        return Ok(Entries::new());
-    }
-    let file: Lockfile = read(path)?;
-    if file.version != 1 {
-        bail!("unsupported lockfile version {}", file.version);
-    }
-    Ok(file
-        .entries
-        .iter()
-        .map(|(k, v)| (k.clone(), v.clone()))
-        .collect())
-}
-
-fn save(path: &Path, entries: &Entries) -> BakeryResult<()> {
-    write(
-        path,
-        &Lockfile::new(
-            1,
-            entries
+impl State {
+    fn load(path: &Path, required: bool) -> BakeryResult<Self> {
+        if !required && !exists(path)? {
+            return Ok(Self::default());
+        }
+        let file: Lockfile = read(path)?;
+        if file.version != 1 {
+            bail!("unsupported lockfile version {}", file.version);
+        }
+        let locks: Entries = file
+            .entries
+            .iter()
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        let targets = match file.targets {
+            Some(targets) => targets
                 .iter()
                 .map(|(k, v)| (k.clone(), v.clone()))
                 .collect(),
-        ),
-    )?;
-    crate::utils::fs::assign_project_owner(Path::new("."), path)
+            None => {
+                // A lockfile without target metadata may cover more than this invocation.
+                let keys: Seq<_> = locks
+                    .iter()
+                    .filter(|(_, entry)| entry.kind != InputKind::Generated)
+                    .map(|(key, _)| key.clone())
+                    .collect();
+                let mut targets = BTreeMap::new();
+                if !keys.is_empty() {
+                    targets.insert("unassigned".into(), keys);
+                }
+                targets
+            }
+        };
+        Ok(Self {
+            locks,
+            targets,
+            ..Self::default()
+        })
+    }
+
+    fn save(&self, path: &Path) -> BakeryResult<()> {
+        let mut file = Lockfile::new(
+            1,
+            self.locks
+                .iter()
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect(),
+        );
+        if !self.targets.is_empty() {
+            file.targets = Some(
+                self.targets
+                    .iter()
+                    .map(|(k, v)| (k.clone(), v.clone()))
+                    .collect(),
+            );
+        }
+        write(path, &file)?;
+        crate::utils::fs::assign_project_owner(Path::new("."), path)
+    }
 }
 
 fn restore(source: &Path, destination: &Path) -> BakeryResult<u64> {

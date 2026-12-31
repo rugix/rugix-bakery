@@ -1,5 +1,5 @@
 //! Publish the records beside system artifacts and check a cold rebuild in the
-//! original Bakery image. The launcher supplies the image and isolates replay.
+//! original Bakery image. Replay hides the caller's project and cache.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
@@ -7,17 +7,17 @@ use std::fs;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Component, Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
-use clap::Parser;
 use reportify::{bail, whatever, ResultExt};
+use rugix_fs::mount::Mounted;
 use sidex::types::Str;
 use xscript::{run, Run};
 
-use crate::cli::args::{Args, BakeCommand};
+use crate::cli::args::{Args, BakeCommand, ReplayInputs};
 use crate::config::inputs::{BuildManifest, Lockfile};
 use crate::project::ProjectRef;
-use crate::{build, cli, BakeryResult};
+use crate::{build, BakeryResult};
 
 use super::{hash, read, write, Session, Store, LOCK};
 
@@ -153,12 +153,10 @@ impl Invocation {
             manifest.project = Some(hash(&snapshot)?.into());
             write(&path, &manifest)?;
             let archive = session.pack(dir, &manifest)?;
-            crate::utils::fs::assign_project_owner(project.dir(), &archive)?;
             artifacts.insert(ARCHIVE.into(), archive);
         } else {
             write(&path, &manifest)?;
         }
-        crate::utils::fs::assign_project_owner(project.dir(), &path)?;
         artifacts.insert(MANIFEST.into(), path);
         Ok(())
     }
@@ -184,17 +182,12 @@ impl Session {
     }
 
     fn pack(&self, dir: &Path, manifest: &BuildManifest) -> BakeryResult<PathBuf> {
-        let image = manifest
-            .image
-            .as_deref()
-            .ok_or_else(|| whatever!("archive requires the run-bakery launcher"))?;
         if !Path::new("/run/rugix/image.tar").is_file() {
             bail!("use an updated run-bakery launcher to archive the Bakery image");
         }
         let local =
             std::env::var("RUGIX_BAKERY_LOCAL_ID").whatever("missing local Bakery image ID")?;
         fs::write(dir.join("image.id"), local).whatever("unable to record local Bakery image")?;
-        fs::write(dir.join("image.ref"), image).whatever("unable to record Bakery image")?;
         write(&dir.join(LOCK), &Lockfile::new(1, manifest.inputs.clone()))?;
         let archive = dir.join(ARCHIVE);
         let mut names = BTreeSet::new();
@@ -227,7 +220,7 @@ impl Session {
             .stdout(file)
             .arg("-C")
             .arg(dir)
-            .args(["image.id", "image.ref", MANIFEST, LOCK, "project.tar", "-C"])
+            .args(["image.id", MANIFEST, LOCK, "project.tar", "-C"])
             .arg(&self.store.0)
             .arg("-T")
             .arg(list)
@@ -338,30 +331,62 @@ pub(crate) fn snapshot_files(project: &Path, destination: &Path, paths: &[u8]) -
     Ok(())
 }
 
-/// Only the launcher starts a replay, with an empty project and no network.
-pub fn reproduce(archive: &Path) -> BakeryResult<()> {
-    if std::env::var_os("RUGIX_REPLAY").is_none()
-        || fs::read_dir(".")
-            .whatever("unable to inspect replay workspace")?
-            .next()
-            .is_some()
-    {
-        bail!("run reproduce with the current run-bakery launcher in a fresh container");
-    }
-    let dir = Path::new(".rugix/inputs");
-    fs::create_dir_all(dir).whatever("unable to stage reproduction")?;
-    run!(["tar", "-xf", archive, "-C", dir, "--exclude=image.tar"])
-        .whatever("unable to extract input archive")?;
+/// Verification checks byte identity. A rebuild also recovers divergent outputs.
+pub enum Replay<'a> {
+    Verify,
+    Rebuild(Option<&'a Path>),
+}
+
+/// Restore a trusted release without reading configuration from the current project.
+pub fn replay(inputs: &ReplayInputs, mode: Replay<'_>) -> BakeryResult<()> {
+    let workspace = tempfile::tempdir().whatever("unable to stage archived project")?;
+    // Keep staging private while allowing non-root build steps to traverse /project.
+    let project = workspace.path().join("project");
+    let project = project.as_path();
+    let dir = project.join(".rugix/inputs");
+    fs::create_dir_all(&dir).whatever("unable to stage archived inputs")?;
+    run!([
+        "tar",
+        "-xf",
+        &inputs.archive,
+        "-C",
+        &dir,
+        "--exclude=image.tar"
+    ])
+    .whatever("unable to extract input archive")?;
     let manifest: BuildManifest = read(&dir.join(MANIFEST))?;
-    let image = std::env::var("RUGIX_BAKERY_IMAGE").whatever("missing launcher image")?;
-    if manifest.version != 1 || manifest.image.as_deref() != Some(&image) {
-        bail!("incompatible manifest or Bakery image");
+    if manifest.version != 1 {
+        bail!("unsupported manifest version {}", manifest.version);
     }
+    let image = std::env::var("RUGIX_BAKERY_LOCAL_ID").whatever("missing local Bakery image ID")?;
+    let expected =
+        fs::read_to_string(dir.join("image.id")).whatever("missing archived image ID")?;
+    if image.trim_start_matches("sha256:") != expected.trim_start_matches("sha256:") {
+        bail!("this archive requires Bakery image {expected}. Load image.tar and set RUGIX_BAKERY_IMAGE to {expected}");
+    }
+    let destination = match mode {
+        Replay::Verify => None,
+        Replay::Rebuild(output) => {
+            if output.is_none()
+                && Path::new(manifest.system.as_str())
+                    .components()
+                    .any(|c| !matches!(c, Component::Normal(_)))
+            {
+                bail!("invalid system name for rebuild output");
+            }
+            let output = output.map_or_else(
+                || Path::new("build").join(manifest.system.as_str()),
+                PathBuf::from,
+            );
+            check_destination(&output)?;
+            Some(output)
+        }
+    };
     let snapshot = dir.join("project.tar");
     if manifest.project.as_deref() != Some(&hash(&snapshot)?) {
         bail!("project snapshot digest mismatch");
     }
-    let store = Store(dir.to_owned());
+    let store = Store(dir.clone());
     for (key, entry) in &manifest.inputs {
         if let Some(digest) = &entry.sha256 {
             if hash(&store.blob(digest)?)? != digest.as_str() {
@@ -369,17 +394,12 @@ pub fn reproduce(archive: &Path) -> BakeryResult<()> {
             }
         }
     }
-    crate::oven::archive::extract(&snapshot, Path::new("."))
-        .whatever("unable to restore project")?;
+    crate::oven::archive::extract(&snapshot, project).whatever("unable to restore project")?;
     let lock: Lockfile = read(&dir.join(LOCK))?;
     if lock.entries != manifest.inputs {
         bail!("archived lockfile differs from manifest");
     }
-    fs::copy(dir.join(LOCK), LOCK).whatever("unable to restore lockfile")?;
-    fs::create_dir_all("/run/rugix/bakery/context")
-        .whatever("unable to prepare project context")?;
-    let _context = rugix_fs::mount::Mounted::bind("/project", "/run/rugix/bakery/context")
-        .whatever("unable to restore project context")?;
+    fs::copy(dir.join(LOCK), project.join(LOCK)).whatever("unable to restore lockfile")?;
     for name in &manifest.secrets {
         let relative = Path::new(name.as_str());
         if relative
@@ -388,48 +408,135 @@ pub fn reproduce(archive: &Path) -> BakeryResult<()> {
         {
             bail!("invalid secret path");
         }
-        let binding = Path::new("/run/rugix/secrets").join(relative);
-        fs::create_dir_all(relative.parent().expect("relative binding"))
+        let secrets = inputs
+            .secrets
+            .as_ref()
+            .ok_or_else(|| whatever!("supply {name} via --secrets"))?;
+        let destination = project.join(relative);
+        fs::create_dir_all(destination.parent().expect("secret is inside the project"))
             .whatever("unable to prepare secret directory")?;
-        run!(["cp", "-aT", "--", binding, relative])
-            .whatever_with(|_| format!("supply {name} via RUGIX_REPRODUCE_SECRETS"))?;
+        run!(["cp", "-aT", "--", secrets.join(relative), destination])
+            .whatever_with(|_| format!("unable to restore secret {name}"))?;
     }
-    let mut args = vec!["rugix-bakery".to_owned()];
-    if let Some(config) = manifest.config {
-        args.push(format!("--config={config}"));
-    }
-    let date = jiff::Timestamp::from_second(
-        i64::try_from(manifest.source_date_epoch).whatever("invalid epoch")?,
-    )
-    .whatever("invalid source date")?;
-    args.extend([
-        "bake".to_owned(),
-        "system".into(),
-        manifest.system.to_string(),
-        "--locked".into(),
-        format!("--source-date={date}"),
-        "--output=build/reproduced".into(),
-    ]);
-    args.extend(manifest.arguments.iter().map(ToString::to_string));
-    let args = Args::try_parse_from(args).whatever("invalid recorded build arguments")?;
-    cli::run(args)?;
-    let actual: BuildManifest = read(Path::new("build/reproduced/manifest.json"))?;
+
+    bake_offline(project, &manifest)?;
+    let directory = project.join("build/reproduced");
+    let actual: BuildManifest = read(&directory.join(MANIFEST))?;
     if actual.inputs != manifest.inputs {
         bail!("rebuild consumed different inputs");
     }
     if actual.outputs != manifest.outputs {
-        let changed: Vec<_> = manifest
+        let changed: BTreeSet<_> = manifest
             .outputs
             .keys()
+            .chain(actual.outputs.keys())
             .filter(|k| actual.outputs.get(*k) != manifest.outputs.get(*k))
             .collect();
-        bail!("reproduced artifacts differ: {changed:?}");
+        if destination.is_none() {
+            bail!("reproduced artifacts differ: {changed:?}");
+        }
+        tracing::warn!("rebuilt artifacts differ from the original release: {changed:?}");
+    } else {
+        tracing::info!(
+            "Verified {} artifacts for {}",
+            actual.outputs.len(),
+            actual.system
+        );
     }
-    tracing::info!(
-        "Verified {} artifacts for {}",
-        actual.outputs.len(),
-        actual.system
-    );
+    if let Some(output) = destination {
+        let mut artifacts = BTreeMap::new();
+        for name in actual
+            .outputs
+            .keys()
+            .map(|name| name.as_str())
+            .chain([MANIFEST])
+        {
+            artifacts.insert(name.into(), directory.join(name));
+        }
+        check_destination(&output)?;
+        build::publish_new(&artifacts, &output, Path::new("."))?;
+        tracing::info!("Rebuilt {} in {}", actual.system, output.display());
+    }
+    Ok(())
+}
+
+/// Only paths inside the mounted project survive the container.
+fn check_destination(output: &Path) -> BakeryResult<()> {
+    if output
+        .components()
+        .any(|c| matches!(c, Component::ParentDir))
+    {
+        bail!("rebuild output must be inside the project directory");
+    }
+    let project = std::env::current_dir().whatever("unable to locate project")?;
+    let target = project.join(output);
+    let ancestor = target
+        .ancestors()
+        .find(|p| p.exists())
+        .unwrap_or(Path::new("/"));
+    if !fs::canonicalize(ancestor)
+        .whatever("unable to resolve rebuild output")?
+        .starts_with(&project)
+    {
+        bail!("rebuild output must be inside the project directory");
+    }
+    if super::exists(output)? || output.is_symlink() {
+        bail!("rebuild output {output:?} already exists. Choose a new directory with --output");
+    }
+    Ok(())
+}
+
+/// Cover both project mounts and the shared cache before running any archived code.
+fn bake_offline(project: &Path, manifest: &BuildManifest) -> BakeryResult<()> {
+    let image = manifest
+        .image
+        .as_deref()
+        .ok_or_else(|| whatever!("missing Bakery image reference"))?;
+    let date = jiff::Timestamp::from_second(
+        i64::try_from(manifest.source_date_epoch).whatever("invalid epoch")?,
+    )
+    .whatever("invalid source date")?;
+    let cache = project.with_file_name("cache");
+    fs::create_dir(&cache).whatever("unable to stage empty cache")?;
+    let _cache =
+        Mounted::bind(&cache, "/run/rugix/bakery/cache").whatever("unable to isolate cache")?;
+    let _context = Mounted::bind(project, "/run/rugix/bakery/context")
+        .whatever("unable to isolate build context")?;
+    let _project = Mounted::bind(project, "/project").whatever("unable to isolate project")?;
+    let mut command = Command::new("unshare");
+    command
+        .args([
+            "--net",
+            "--",
+            "sh",
+            "-ec",
+            r#"ip link set lo up; exec "$@""#,
+            "replay",
+        ])
+        .stdin(Stdio::null())
+        .arg(std::env::current_exe().whatever("unable to locate Bakery")?)
+        .current_dir("/project")
+        .env_remove("RUGIX_HOST_PROJECT_DIR")
+        .env("RUGIX_BAKERY_IMAGE", image);
+    if let Some(config) = &manifest.config {
+        command.arg(format!("--config={config}"));
+    }
+    command
+        .args([
+            "bake",
+            "system",
+            &manifest.system,
+            "--frozen",
+            "--output=build/reproduced",
+        ])
+        .arg(format!("--source-date={date}"))
+        .args(manifest.arguments.iter().map(|arg| arg.as_str()));
+    if !crate::utils::command::execute(&mut command)?
+        .status
+        .success()
+    {
+        bail!("offline system build failed");
+    }
     Ok(())
 }
 

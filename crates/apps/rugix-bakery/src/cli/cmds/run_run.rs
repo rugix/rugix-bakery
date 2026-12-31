@@ -8,7 +8,7 @@ use reportify::ResultExt;
 use tempfile::TempDir;
 use tracing::info;
 
-use crate::cli::{args, load_project};
+use crate::cli::{args, finish_build, load_project};
 use crate::config::tests::SystemConfig;
 use crate::tester::qemu;
 use crate::{oven, BakeryResult};
@@ -35,6 +35,7 @@ pub fn run(args: &args::Args, cmd: &args::RunCommand) -> BakeryResult<()> {
     )
     .whatever("error baking system")?;
 
+    finish_build(&project, args)?;
     let image_path = output.join("system.img");
 
     let tempdir = TempDir::new().whatever("unable to create temporary directory")?;

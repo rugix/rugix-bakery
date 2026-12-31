@@ -106,7 +106,7 @@ def test_input_updates(
     prepare(project)
     for command in ["test", "run"]:
         with pytest.raises(subprocess.CalledProcessError):
-            env_project.run([command, "device", "--locked"])
+            env_project.run([command, "device", "--frozen"])
         output_log = capfd.readouterr()
         assert "rugix-bakery.lock" in output_log.out + output_log.err
     bake = ["bake", "system", "device"]
@@ -117,27 +117,94 @@ def test_input_updates(
         env_project.run([*bake, "--lock"])
     assert "id/product" in json.loads(lock.read_bytes())["entries"]
     with pytest.raises(subprocess.CalledProcessError):
-        env_project.run([*bake, "--locked"])
+        env_project.run([*bake, "--frozen"])
     (project / "latest").write_text("1")
     env_project.run(bake)
     identity = output.read_bytes().splitlines()[0]
     (project / "latest").write_text("2")
     (project / "payload").write_text("v2")
-    env_project.run([*bake, "--locked"])
+    env_project.run([*bake, "--frozen"])
     assert output.read_bytes() == identity + b"\nv1"
-    entries = json.loads(lock.read_bytes())["entries"]
-    version = next(k for k in entries if "/version@" in k)
-    env_project.run(["lock", "update", version])
-    with pytest.raises(subprocess.CalledProcessError):
-        env_project.run([*bake, "--locked"])
+    frozen = lock.read_bytes()
     env_project.run(bake)
+    assert lock.read_bytes() != frozen
     assert output.read_bytes() == identity + b"\nv2"
     reset_cache(project)
     (project / "payload").write_text("unexpected")
     with pytest.raises(subprocess.CalledProcessError):
-        env_project.run([*bake, "--locked"])
-    env_project.run(["lock", "update"])
-    assert list(json.loads(lock.read_bytes())["entries"]) == ["id/product"]
+        env_project.run([*bake, "--frozen"])
+    env_project.run(bake)
+    assert output.read_bytes() == identity + b"\nunexpected"
+    assert (
+        json.loads(lock.read_bytes())["entries"]["id/product"]["value"].strip()
+        == identity.decode()
+    )
+
+
+def test_refresh_shared_requests(env_project: BakeryBuilder) -> None:
+    """Prune a superseded request only when its last system stops using it."""
+    project = env_project.project_dir
+    prepare(project)
+    config = project / "rugix-bakery.toml"
+    device = config.read_text().split("[systems.device]", 1)[1]
+    with config.open("a") as file:
+        file.write(
+            "[systems.backup]" + device.replace("systems.device.", "systems.backup.")
+        )
+
+    def payload_requests() -> set[str]:
+        entries = json.loads((project / "rugix-bakery.lock").read_bytes())["entries"]
+        return {
+            entry["request"] for key, entry in entries.items() if "/payload@" in key
+        }
+
+    env_project.run(["bake", "system", "device", "--lock"])
+    env_project.run(["bake", "system", "backup"])
+    (project / "latest").write_text("2")
+    env_project.run(["bake", "system", "device"])
+    assert payload_requests() == {"1", "2"}
+    env_project.run(["bake", "system", "backup"])
+    assert payload_requests() == {"2"}
+
+
+def test_lock_variants(env_project: BakeryBuilder) -> None:
+    """A failed refresh and an alternate parameter file must preserve the default lock."""
+    project = env_project.project_dir
+    prepare(project)
+    recipe = project / "recipes/identity"
+    with (recipe / "recipe.toml").open("a") as config:
+        config.write('[parameters.flavour]\ndefault = "a"\n')
+    with (recipe / "steps/00-run.sh").open("a") as script:
+        script.write(
+            'rugix-build lock resolve flavour --request "$RECIPE_PARAM_FLAVOUR" -- echo ok >/dev/null\n'
+        )
+    params = project / "other.toml"
+    params.write_text('[identity]\nflavour = "b"\n')
+    bake = ["bake", "system", "device"]
+    variant = [*bake, "--param-file", params.name]
+    env_project.run([*bake, "--lock"])
+    env_project.run(variant)
+    lock = project / "rugix-bakery.lock"
+    successful = lock.read_bytes()
+    params.write_text('[identity]\nflavour = "c"\n')
+    (project / "latest").unlink()
+    with pytest.raises(subprocess.CalledProcessError):
+        env_project.run(variant)
+    assert lock.read_bytes() == successful
+    (project / "latest").write_text("1")
+    env_project.run(variant)
+    entries = json.loads(lock.read_bytes())["entries"]
+    assert {v["request"] for k, v in entries.items() if "/flavour@" in k} == {"a", "c"}
+    reset_cache(project, keep_blobs=True)
+    env_project.run([*bake, "--frozen"])
+    env_project.run([*variant, "--frozen"])
+
+    # Lockfiles without target metadata can also cover multiple variants.
+    original = json.loads(lock.read_bytes())
+    del original["targets"]
+    lock.write_text(json.dumps(original))
+    env_project.run(bake)
+    env_project.run([*variant, "--frozen"])
 
 
 def test_record_inputs(env_project: BakeryBuilder) -> None:
@@ -173,33 +240,54 @@ cat restored > /run/rugix/bakery/work/outputs/binary
 
     (project / "latest").write_text("2")
     with pytest.raises(subprocess.CalledProcessError):
-        env_project.run(bake)
+        env_project.run([*bake, "--frozen"])
     (project / "latest").write_text("1")
     payload.write_bytes(b"\xff\x00")
     with pytest.raises(subprocess.CalledProcessError):
-        env_project.run([*bake, "--locked"])
+        env_project.run([*bake, "--frozen"])
     assert lock.read_bytes() == original
-    env_project.run(["lock", "update", "rule/package/firmware"])
+    (project / "latest").write_text("2")
     env_project.run(bake)
+    assert (
+        json.loads(lock.read_bytes())["entries"]["rule/package/version"]["value"] == "2"
+    )
     assert binary.read_bytes() == payload.read_bytes()
 
 
 @pytest.mark.extended
 def test_reproduce_inputs(
-    env_project: BakeryBuilder, monkeypatch: pytest.MonkeyPatch
+    env_project: BakeryBuilder,
+    capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """Export a cached build and verify it without the original project or cache."""
+    """Rebuild and verify an archive without the original project or cache."""
     project = env_project.project_dir
     prepare(project)
+    step = project / "recipes/identity/steps/00-run.sh"
+    with step.open("a") as recipe:
+        recipe.write(
+            """setpriv --reuid=65534 --regid=65534 --clear-groups cat "$RUGIX_PROJECT_DIR/layers/base.toml" >/dev/null
+python3 -c 'import socket; server = socket.socket(); server.bind(("127.0.0.1", 0)); server.listen(); socket.create_connection(server.getsockname()).close()'
+"""
+        )
     keys = project / "keys"
     keys.mkdir()
     (keys / "private").write_bytes(b"signing-key")
     rule = project / "rules/package/rule.toml"
-    rule.write_text('secrets = ["key"]\n' + rule.read_text())
+    rule.write_text(
+        'secrets = ["key"]\n'
+        + rule.read_text()
+        + 'outputs.files = { kind = "directory", path = "files" }\n'
+    )
     script = rule.parent / "build"
     script.write_text(
         script.read_text()
         + """test -s /run/rugix/bakery/work/secrets/key/private
+out=/run/rugix/bakery/work/outputs
+mkdir -p "$out/files"
+echo example > "$out/files/readme"
+if test -e /run/rugix/bakery/work/secrets/key/alternate; then
+    echo alternate >> "$out/binary"
+fi
 printf 'generated\\000data' > report
 chmod 600 report
 rugix-build record file report report
@@ -216,13 +304,14 @@ rugix-build record value builder "$builder"
         config.read_text().replace(
             'uses = "package"', 'uses = "package"\nsecrets.key = {path = "keys"}'
         )
+        + 'files = { rule = {node = "app", output = "files"} }\n'
     )
     track_project(project)
     bake = ["bake", "system", "device"]
     env_project.run([*bake, "--lock"])
     (project / "latest").unlink()
     (project / "payload").unlink()
-    env_project.run([*bake, "--locked", "--archive-inputs"])
+    env_project.run([*bake, "--frozen", "--archive-inputs"])
     output = project / "build/device"
     manifest = json.loads((output / "manifest.json").read_bytes())
     digest = hashlib.sha256(b"v1").hexdigest()
@@ -249,16 +338,71 @@ rugix-build record value builder "$builder"
     )
     reset_cache(project)
     config.unlink()
-    secrets = project.parent / "secrets"
+    secrets = project / "secrets"
     secrets.mkdir()
     keys.rename(secrets / "keys")
-    monkeypatch.setenv("RUGIX_REPRODUCE_SECRETS", str(secrets))
-    env_project.run(["reproduce", "build/device/inputs.tar"])
+    with pytest.raises(subprocess.CalledProcessError):
+        env_project.run(["rebuild", "build/device/inputs.tar", "--secrets", "secrets"])
+    log = capfd.readouterr()
+    assert "already exists" in log.out + log.err
+    assert (output / "inputs.tar").is_file()
+    with pytest.raises(subprocess.CalledProcessError):
+        env_project.run(
+            [
+                "rebuild",
+                "build/device/inputs.tar",
+                "--output",
+                "/tmp/discarded",
+                "--secrets",
+                "secrets",
+            ]
+        )
+    log = capfd.readouterr()
+    assert "inside the project directory" in log.out + log.err
+    output = (project / "build").rename(project / "original") / "device"
+    replay = ["original/device/inputs.tar", "--secrets", "secrets"]
+    with pytest.raises(subprocess.CalledProcessError):
+        env_project.run(["reproduce", replay[0]])
+    log = capfd.readouterr()
+    assert "via --secrets" in log.out + log.err
+    env_project.run(["reproduce", *replay])
+    rebuilt = project / "build/device"
+    assert not rebuilt.exists()
+    env_project.run(["rebuild", *replay])
+    assert (rebuilt / "binary").read_bytes() == (output / "binary").read_bytes()
+    assert (rebuilt / "files/readme").read_text() == "example\n"
+    actual = json.loads((rebuilt / "manifest.json").read_bytes())
+    assert actual["inputs"] == manifest["inputs"]
+    assert actual["outputs"] == manifest["outputs"]
+    assert not (rebuilt / "inputs.tar").exists()
+    with pytest.raises(subprocess.CalledProcessError):
+        env_project.run(["rebuild", *replay, "--output", "build/device"])
+    assert (output / "inputs.tar").is_file()
+
+    # Supply a different secret to deliberately change the bytes of one artifact.
+    (secrets / "keys/alternate").touch()
+    with pytest.raises(subprocess.CalledProcessError):
+        env_project.run(["reproduce", *replay])
+    capfd.readouterr()
+    alternate = project / "alternate build"
+    env_project.run(["rebuild", *replay, "--output", alternate.name])
+    log = capfd.readouterr()
+    assert "rebuilt artifacts differ" in log.out + log.err
+    binary = (alternate / "binary").read_bytes()
+    assert binary.endswith(b"alternate\n")
+    actual = json.loads((alternate / "manifest.json").read_bytes())
+    assert actual["outputs"]["binary"] == hashlib.sha256(binary).hexdigest()
+
     with (output / "inputs.tar").open("r+b") as file:
         file.seek(blob.offset_data)
         file.write(b"v2")
     with pytest.raises(subprocess.CalledProcessError):
-        env_project.run(["reproduce", "build/device/inputs.tar"])
+        env_project.run(["reproduce", *replay])
+    with pytest.raises(subprocess.CalledProcessError):
+        env_project.run(["rebuild", *replay, "--output=broken"])
+    log = capfd.readouterr()
+    assert "input digest mismatch" in log.out + log.err
+    assert not (project / "broken").exists()
 
 
 @pytest.mark.extended
@@ -354,7 +498,7 @@ def test_lock_repository(env_project: BakeryBuilder) -> None:
     shutil.rmtree(vendor)
     bundle.unlink()
     reset_cache(project, keep_blobs=True)
-    env_project.run([*bake, "--locked"])
+    env_project.run([*bake, "--frozen"])
 
 
 @pytest.mark.extended
@@ -381,7 +525,7 @@ def test_locked_env(env_project: BakeryBuilder) -> None:
     output = project / "build/device/binary"
     before = output.read_bytes()
     reset_cache(project, keep_blobs=True)
-    env_project.run([*bake, "--locked", "--archive-inputs"])
+    env_project.run([*bake, "--frozen", "--archive-inputs"])
     assert output.read_bytes() == before
     reset_cache(project)
     archive = project / "build/device/inputs.tar"
@@ -393,6 +537,6 @@ def test_locked_env(env_project: BakeryBuilder) -> None:
     subprocess.run(
         ["tar", "-xf", archive, "-C", store, "--wildcards", "blobs/*"], check=True
     )
-    env_project.run([*bake, "--locked", "--output", "build/seeded"])
+    env_project.run([*bake, "--frozen", "--output", "build/seeded"])
     assert (project / "build/seeded/binary").read_bytes() == before
     env_project.run(["reproduce", "build/device/inputs.tar"])

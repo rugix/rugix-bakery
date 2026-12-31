@@ -20,9 +20,8 @@ suite = "trixie"
 
 ## Automatic Snapshots
 
-With input locking enabled, set `snapshot = "auto"` to select the current UTC
-timestamp on the first bake. Further bakes reuse it for the same suite. To
-choose a new timestamp, run `./run-bakery lock update recipe/core/debian-bootstrap`
-and bake again without `--locked` so Rugix Bakery can record the new entries.
-The installed system also uses the snapshot. Configure live
-mirrors in a later recipe if devices need to fetch newer packages themselves.
+Set `snapshot = "auto"` and bake with `--lock` to record the current UTC
+timestamp in `rugix-bakery.lock`. Each subsequent ordinary bake selects a new
+timestamp. Use `--frozen` to reuse the recorded timestamp for the same suite.
+The installed system also uses the snapshot. Configure live mirrors in a
+later recipe if devices need to fetch newer packages themselves.

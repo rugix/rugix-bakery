@@ -86,7 +86,7 @@ pub fn run() -> BakeryResult<()> {
     let helper = Helper::parse();
     let store = Store(
         env::var_os("RUGIX_INPUTS")
-            .ok_or_else(|| whatever!("rugix-build requires a build with --lock or --locked"))?
+            .ok_or_else(|| whatever!("rugix-build requires a build with --lock or --frozen"))?
             .into(),
     );
     let scope = env::var("RUGIX_INPUT_SCOPE").whatever("missing input scope")?;

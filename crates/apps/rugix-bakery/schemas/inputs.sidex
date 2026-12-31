@@ -4,6 +4,8 @@
 record Lockfile {
     version: u32,
     entries: [string: Resolution],
+    /// Keys used by each build variant on a host architecture.
+    targets?: [string: [string]],
 }
 
 /// A generated identity, a resolved value, or a retained file.

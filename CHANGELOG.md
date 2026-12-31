@@ -4,12 +4,15 @@
 
 - Lock the Bakery image, Git repositories, build environments, layer imports,
   APT downloads, and values or files requested by rules and recipes.
-  Use `--lock` to start a lockfile and `--locked` to require existing entries.
+  Use `--lock` to start a lockfile. Ordinary builds refresh it while preserving
+  generated identities. Use `--frozen` to require the recorded inputs.
 - Use `rugix-build lock` to resolve inputs and `rugix-build record` to retain
   existing values or files and check them against the lockfile.
-- Select a Debian snapshot on the first locked build with `snapshot = "auto"`.
+- Refresh the Debian snapshot on ordinary builds with `snapshot = "auto"`.
 - Publish `manifest.json` with system builds. Use `--archive-inputs` and an
-  updated launcher to retain inputs for `./run-bakery reproduce build/device/inputs.tar`.
+  updated launcher to retain a release. Run `./run-bakery rebuild inputs.tar`
+  to keep the rebuilt artifacts or `./run-bakery reproduce inputs.tar`
+  to verify that the outputs match and discard the rebuild.
   The names `manifest.json` and `inputs.tar` are reserved for these outputs.
 - Clamp imported layer timestamps to the selected source date.
 - Run recipe steps with the same numeric prefix in filename order.

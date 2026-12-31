@@ -4,7 +4,7 @@ use std::path::Path;
 
 use reportify::{bail, ResultExt};
 
-use crate::cli::{args, load_project};
+use crate::cli::{args, finish_build, load_project};
 use crate::oven::{self, LayerBakery};
 use crate::BakeryResult;
 
@@ -135,7 +135,7 @@ pub fn run(args: &args::Args, cmd: &args::BakeCommand) -> BakeryResult<()> {
                 .whatever("unable to write bundle hash")?;
         }
     }
-    Ok(())
+    finish_build(&project, args)
 }
 
 /// Reject dates before the Unix epoch rather than wrapping them to unsigned seconds.

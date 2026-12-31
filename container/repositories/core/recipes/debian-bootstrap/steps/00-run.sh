@@ -53,7 +53,7 @@ if [ "${RECIPE_PARAM_SNAPSHOT}" = "auto" ]; then
 fi
 
 if [ -n "${RUGIX_INPUTS:-}" ]; then
-    if [ "$(cat "$RUGIX_INPUTS/locked")" = true ]; then
+    if [ "$(cat "$RUGIX_INPUTS/frozen")" = true ]; then
         OPTS+=('--aptopt=Acquire::Check-Valid-Until "false"')
     fi
     OPTS+=("--aptopt=Dir::Bin::Methods \"${RUGIX_INPUTS}/tools\"" '--customize-hook=rm -f "$1/etc/apt/apt.conf.d/99mmdebstrap"')

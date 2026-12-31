@@ -15,6 +15,15 @@
       "additionalProperties": {
         "$ref": "#/$defs/rugix_bakery.inputs.Resolution"
       }
+    },
+    "targets": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
     }
   },
   "required": [

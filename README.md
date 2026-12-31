@@ -59,8 +59,9 @@ for the metadata format and documentation workflow.
 ## Lock Build Inputs
 
 Use `./run-bakery bake system device --lock` to record the inputs of a system
-named `device`. Commit `rugix-bakery.lock` and use `--locked` in CI. To rebuild
-when upstream files disappear, retain an input archive and test it offline.
+named `device`. Ordinary builds refresh the lockfile. Commit `rugix-bakery.lock`
+and use `--frozen` in CI. Retain an input archive with `--archive-inputs` so
+you can recover the artifacts with `rebuild` or verify them with `reproduce`.
 See [Lock Build Inputs and Reproduce a Release](https://rugix.org/docs/bakery/next/advanced/build-inputs/)
 for archive requirements and the rule and recipe helpers.
 

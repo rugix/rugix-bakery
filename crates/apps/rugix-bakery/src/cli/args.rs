@@ -16,12 +16,12 @@ pub struct Args {
     /// Path to the `rugix-bakery.toml` configuration file.
     #[clap(long)]
     pub config: Option<PathBuf>,
-    /// Record new build inputs in rugix-bakery.lock.
-    #[arg(long, global = true, conflicts_with = "locked")]
+    /// Create rugix-bakery.lock and refresh the inputs used by this build.
+    #[arg(long, global = true, conflicts_with = "frozen")]
     pub lock: bool,
-    /// Require existing resolutions for every build input.
+    /// Use existing resolutions without refreshing or writing the lockfile.
     #[arg(long, global = true)]
-    pub locked: bool,
+    pub frozen: bool,
     /// The command to execute.
     #[clap(subcommand)]
     pub cmd: Command,
@@ -30,11 +30,18 @@ pub struct Args {
 /// Commands of the CLI.
 #[derive(Debug, Parser)]
 pub enum Command {
-    /// Manage project input resolutions.
-    #[command(subcommand)]
-    Lock(LockCommand),
-    /// Rebuild a trusted input archive and verify the outputs.
-    Reproduce { archive: PathBuf },
+    /// Rebuild a system offline from a trusted archive and keep the artifacts.
+    ///
+    /// Warn if outputs differ. Use reproduce to require an exact match.
+    Rebuild {
+        #[command(flatten)]
+        inputs: ReplayInputs,
+        /// New directory for the rebuilt artifacts (default: build/<system>).
+        #[arg(long)]
+        output: Option<PathBuf>,
+    },
+    /// Verify the outputs of a trusted archive offline and discard the rebuild.
+    Reproduce(ReplayInputs),
     /// Print a shell completion script to standard output.
     ///
     /// Bash, Fish and Zsh are supported. Other generators are best effort.
@@ -219,10 +226,14 @@ impl MixinArgs {
     }
 }
 
-#[derive(Debug, Parser)]
-pub enum LockCommand {
-    /// Refresh matching inputs on the next bake. Generated identities are preserved.
-    Update { selector: Option<String> },
+/// Inputs for an isolated rebuild of a release.
+#[derive(Debug, clap::Args)]
+pub struct ReplayInputs {
+    /// Trusted inputs.tar produced by bake system --archive-inputs.
+    pub archive: PathBuf,
+    /// Directory containing the original project-relative secret paths.
+    #[arg(long)]
+    pub secrets: Option<PathBuf>,
 }
 
 /// The `bake` command.

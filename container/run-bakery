@@ -29,38 +29,6 @@ is_image_id() {
     [[ "$1" =~ ^(sha256:)?[0-9a-f]{64}$ ]]
 }
 
-# Restore the original image without consulting a registry or mounting the
-# caller's project and cache. Like a project checkout, archives must be trusted.
-if [ "${1:-}" = reproduce ] && [ "${2:-}" != --help ] && [ "${2:-}" != -h ]; then
-    if [ "$#" != 2 ] || [ ! -f "$2" ]; then
-        echo "Usage: run-bakery reproduce <inputs.tar>" >&2
-        exit 1
-    fi
-    archive="$(cd -- "$(dirname -- "$2")" && pwd)/$(basename -- "$2")"
-    image=$(tar -xOf "$archive" image.id)
-    reference=$(tar -xOf "$archive" image.ref)
-    if ! is_image_id "$image"; then
-        echo "Invalid Bakery image ID in archive" >&2
-        exit 1
-    fi
-    if ! $DOCKER image inspect "$image" >/dev/null 2>&1; then
-        tar -xOf "$archive" image.tar | $DOCKER load >&2
-        if ! $DOCKER image inspect "$image" >/dev/null 2>&1; then
-            echo "Saved Bakery image ID unavailable after load. Use the original container runtime." >&2
-            exit 1
-        fi
-    fi
-    replay=(--network=none --pull=never --tmpfs /run/rugix/bakery/cache -v "$archive:/inputs.tar:ro")
-    if [ -n "${RUGIX_REPRODUCE_SECRETS:-}" ]; then
-        replay+=(-v "$RUGIX_REPRODUCE_SECRETS:/run/rugix/secrets:ro")
-    fi
-    if [ "$RUGIX_PRIVILEGED" = true ]; then
-        replay+=(--privileged)
-    fi
-    exec $DOCKER run --rm "${replay[@]}" -e RUGIX_REPLAY=1 -e "RUGIX_BAKERY_IMAGE=$reference" \
-        "$image" reproduce /inputs.tar
-fi
-
 RUGIX_CONTEXT_DIR=${RUGIX_CONTEXT_DIR:-""}
 
 RUGIX_CACHE_VOLUME=${RUGIX_CACHE_VOLUME:-"rugix-build-cache"}

@@ -31,6 +31,7 @@ RUN apt-get -y update \
         fuse-overlayfs \
         git \
         gpg \
+        iproute2 \
         jq \
         libcap2-bin \
         mmdebstrap \

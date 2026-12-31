@@ -4562,6 +4562,10 @@ pub mod inputs {
         pub version: u32,
         #[doc = ""]
         pub entries: ::sidex::types::Map<::sidex::types::Str, Resolution>,
+        #[doc = "Keys used by each build variant on a host architecture.\n"]
+        pub targets: ::std::option::Option<
+            ::sidex::types::Map<::sidex::types::Str, ::sidex::types::Seq<::sidex::types::Str>>,
+        >,
     }
     #[automatically_derived]
     impl ::sidex::Shaped for Lockfile {
@@ -4576,6 +4580,17 @@ pub mod inputs {
                             ::sidex::types::Map<::sidex::types::Str, Resolution>,
                         >,
                     ),
+                    ::sidex::shape::FieldShape::new(
+                        "targets",
+                        ::sidex::shape::shape_of::<
+                            ::sidex::types::Map<
+                                ::sidex::types::Str,
+                                ::sidex::types::Seq<::sidex::types::Str>,
+                            >,
+                        >,
+                    )
+                    .with_docs("Keys used by each build variant on a host architecture.\n")
+                    .optional(),
                 ])),
             )
             .with_docs("Project-wide resolutions indexed by scope, name and request.\n");
@@ -4596,6 +4611,10 @@ pub mod inputs {
             match index {
                 0usize => ::std::option::Option::Some(::sidex::Encode::encode(&self.version)),
                 1usize => ::std::option::Option::Some(::sidex::Encode::encode(&self.entries)),
+                2usize => self
+                    .targets
+                    .as_ref()
+                    .map(|value| ::sidex::Encode::encode(value)),
                 _ => ::std::option::Option::None,
             }
         }
@@ -4609,6 +4628,9 @@ pub mod inputs {
             let mut __field_0 = ::std::option::Option::<u32>::None;
             let mut __field_1 =
                 ::std::option::Option::<::sidex::types::Map<::sidex::types::Str, Resolution>>::None;
+            let mut __field_2 = ::std::option::Option::<
+                ::sidex::types::Map<::sidex::types::Str, ::sidex::types::Seq<::sidex::types::Str>>,
+            >::None;
             decoder.record(<Self as ::sidex::Shaped>::SHAPE, &mut |index, decoder| {
                 match index {
                     0usize => {
@@ -4623,6 +4645,14 @@ pub mod inputs {
                             decoder
                         )?)
                     }
+                    2usize => {
+                        __field_2 = ::std::option::Option::Some(<::sidex::types::Map<
+                            ::sidex::types::Str,
+                            ::sidex::types::Seq<::sidex::types::Str>,
+                        > as ::sidex::Decode>::decode(
+                            decoder
+                        )?)
+                    }
                     _ => {}
                 }
                 ::std::result::Result::Ok(())
@@ -4632,6 +4662,7 @@ pub mod inputs {
                     .ok_or_else(|| ::sidex::DecodeError::new("missing field `version`"))?,
                 entries: __field_1
                     .ok_or_else(|| ::sidex::DecodeError::new("missing field `entries`"))?,
+                targets: __field_2,
             })
         }
     }
@@ -4644,6 +4675,7 @@ pub mod inputs {
             Self {
                 version: version,
                 entries: entries,
+                targets: ::std::default::Default::default(),
             }
         }
         #[doc = "Sets the value of `version`."]
@@ -4670,6 +4702,26 @@ pub mod inputs {
             entries: ::sidex::types::Map<::sidex::types::Str, Resolution>,
         ) -> Self {
             self.entries = entries;
+            self
+        }
+        #[doc = "Sets the value of `targets`."]
+        pub fn set_targets(
+            &mut self,
+            targets: ::std::option::Option<
+                ::sidex::types::Map<::sidex::types::Str, ::sidex::types::Seq<::sidex::types::Str>>,
+            >,
+        ) -> &mut Self {
+            self.targets = targets;
+            self
+        }
+        #[doc = "Sets the value of `targets`."]
+        pub fn with_targets(
+            mut self,
+            targets: ::std::option::Option<
+                ::sidex::types::Map<::sidex::types::Str, ::sidex::types::Seq<::sidex::types::Str>>,
+            >,
+        ) -> Self {
+            self.targets = targets;
             self
         }
     }

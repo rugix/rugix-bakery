@@ -53,6 +53,38 @@ pub fn publish(
     output: &Path,
     project: &Path,
 ) -> BakeryResult<()> {
+    let staging = stage(artifacts, output, project)?;
+    if output.exists() {
+        fs::remove_dir_all(output).whatever("unable to replace previous build")?;
+    }
+    fs::rename(staging.path(), output).whatever("unable to publish build")?;
+    Ok(())
+}
+
+/// Never remove an existing release or its input archive, even if another build
+/// publishes into the same directory while we are staging the files.
+pub fn publish_new(
+    artifacts: &BTreeMap<Str, PathBuf>,
+    output: &Path,
+    project: &Path,
+) -> BakeryResult<()> {
+    let staging = stage(artifacts, output, project)?;
+    // A directory rename also refuses to replace a non-empty destination.
+    if output
+        .try_exists()
+        .whatever("unable to inspect rebuild output")?
+    {
+        bail!("rebuild output {output:?} already exists");
+    }
+    fs::rename(staging.path(), output).whatever("unable to publish rebuilt system")?;
+    Ok(())
+}
+
+fn stage(
+    artifacts: &BTreeMap<Str, PathBuf>,
+    output: &Path,
+    project: &Path,
+) -> BakeryResult<tempfile::TempDir> {
     let parent = output
         .parent()
         .filter(|path| !path.as_os_str().is_empty())
@@ -83,7 +115,7 @@ pub fn publish(
     }
     for (name, source) in artifacts {
         validate_publication_name(name)?;
-        let filename = name.as_str();
+        let destination = staging.path().join(name.as_str());
         run!([
             "cp",
             "--archive",
@@ -91,16 +123,20 @@ pub fn publish(
             "--sparse=always",
             "--",
             source,
-            staging.path().join(filename)
+            &destination
         ])
         .whatever("unable to publish assembly artifact")?;
-    }
-    if output.exists() {
-        fs::remove_dir_all(output).whatever("unable to replace previous build")?;
+        // Private files must be readable by the checkout owner under rootful Docker.
+        // Preserve directory artifacts exactly, including their internal ownership.
+        let metadata = destination
+            .symlink_metadata()
+            .whatever("unable to inspect published artifact")?;
+        if metadata.is_file() && metadata.mode() & 0o004 == 0 {
+            crate::utils::fs::assign_project_owner(&project, &destination)?;
+        }
     }
     crate::utils::fs::assign_project_owner(&project, staging.path())?;
-    fs::rename(staging.path(), output).whatever("unable to publish build")?;
-    Ok(())
+    Ok(staging)
 }
 
 /// Copy an exported file without truncating aliases of its source.
