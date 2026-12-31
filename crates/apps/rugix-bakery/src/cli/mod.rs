@@ -21,6 +21,7 @@ pub fn run(args: args::Args) -> BakeryResult<()> {
         reportify::bail!("--lock and --frozen require bake, run or test");
     }
     match &args.cmd {
+        args::Command::CheckRelease { directory } => crate::compliance::check_release(directory),
         args::Command::Rebuild { inputs, output } => crate::inputs::archive::replay(
             inputs,
             crate::inputs::archive::Replay::Rebuild(output.as_deref()),

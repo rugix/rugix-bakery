@@ -1,0 +1,552 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rugix_bakery.compliance.ComplianceReport",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "integer",
+      "format": "uint32",
+      "maximum": 4294967295,
+      "minimum": 0
+    },
+    "context": {
+      "$ref": "#/$defs/rugix_bakery.build_context.BuildContext"
+    },
+    "inventory": {
+      "$ref": "#/$defs/rugix_bakery.components.Inventory"
+    },
+    "sources": {
+      "$ref": "#/$defs/rugix_bakery.sources.SourceManifest"
+    },
+    "licenses": {
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "integer",
+          "string"
+        ],
+        "format": "uint64",
+        "minimum": 0,
+        "pattern": "^[0-9]+$"
+      }
+    },
+    "files": {
+      "type": [
+        "integer",
+        "string"
+      ],
+      "format": "uint64",
+      "minimum": 0,
+      "pattern": "^[0-9]+$"
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/rugix_bakery.compliance.Finding"
+      }
+    },
+    "policy": {
+      "$ref": "#/$defs/rugix_bakery.compliance.ComplianceConfig"
+    },
+    "errors": {
+      "type": [
+        "integer",
+        "string"
+      ],
+      "format": "uint64",
+      "minimum": 0,
+      "pattern": "^[0-9]+$"
+    }
+  },
+  "required": [
+    "version",
+    "context",
+    "inventory",
+    "sources",
+    "licenses",
+    "files",
+    "findings",
+    "policy",
+    "errors"
+  ],
+  "unevaluatedProperties": false,
+  "$defs": {
+    "rugix_bakery.build_context.BuildContext": {
+      "type": "object",
+      "description": "Release metadata exposed as the context artifact during image assembly.",
+      "properties": {
+        "system": {
+          "type": "string"
+        },
+        "architecture": {
+          "$ref": "#/$defs/rugix_bakery.systems.Architecture"
+        },
+        "source-date-epoch": {
+          "type": [
+            "integer",
+            "string"
+          ],
+          "format": "uint64",
+          "minimum": 0,
+          "pattern": "^[0-9]+$"
+        },
+        "release-id": {
+          "type": "string"
+        },
+        "release-version": {
+          "type": "string"
+        },
+        "system-version": {
+          "type": "string"
+        },
+        "bundle-products": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "system",
+        "architecture",
+        "source-date-epoch",
+        "release-id",
+        "release-version"
+      ],
+      "unevaluatedProperties": false
+    },
+    "rugix_bakery.compliance.ComplianceConfig": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "policy": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/rugix_bakery.compliance.Severity"
+          }
+        },
+        "reviews": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rugix_bakery.compliance.Review"
+          }
+        }
+      },
+      "required": [],
+      "unevaluatedProperties": false
+    },
+    "rugix_bakery.compliance.Finding": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "string"
+        },
+        "severity": {
+          "$ref": "#/$defs/rugix_bakery.compliance.Severity"
+        },
+        "review": {
+          "$ref": "#/$defs/rugix_bakery.compliance.Review"
+        }
+      },
+      "required": [
+        "code",
+        "subject",
+        "version",
+        "detail",
+        "evidence",
+        "severity"
+      ],
+      "unevaluatedProperties": false
+    },
+    "rugix_bakery.compliance.Review": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "license": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "subject",
+        "version",
+        "evidence",
+        "reason"
+      ],
+      "unevaluatedProperties": false
+    },
+    "rugix_bakery.compliance.Severity": {
+      "enum": [
+        "warning",
+        "error"
+      ]
+    },
+    "rugix_bakery.components.Component": {
+      "type": "object",
+      "description": "A shipped component. Local inputs are relative to the definition directory.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "architecture": {
+          "type": "string"
+        },
+        "supplier": {
+          "type": "string"
+        },
+        "homepage": {
+          "type": "string"
+        },
+        "purl": {
+          "type": "string"
+        },
+        "license": {
+          "type": "string"
+        },
+        "notice": {
+          "type": "string"
+        },
+        "notices": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "distribution": {
+          "$ref": "#/$defs/rugix_bakery.components.Distribution"
+        },
+        "package": {
+          "type": "string"
+        },
+        "source-url": {
+          "type": "string"
+        },
+        "source-sha-256": {
+          "type": "string"
+        },
+        "source-input": {
+          "type": "string"
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "sbom": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "unevaluatedProperties": false
+    },
+    "rugix_bakery.components.Distribution": {
+      "enum": [
+        "both",
+        "image",
+        "bundle"
+      ]
+    },
+    "rugix_bakery.components.Entry": {
+      "type": "object",
+      "description": "One release component and the evidence that identifies it.",
+      "properties": {
+        "component": {
+          "$ref": "#/$defs/rugix_bakery.components.Component"
+        },
+        "origin": {
+          "type": "string"
+        },
+        "sourceIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rugix_bakery.sources.SourceId"
+          }
+        },
+        "materials": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "component",
+        "origin",
+        "sourceIds",
+        "materials"
+      ],
+      "unevaluatedProperties": false
+    },
+    "rugix_bakery.components.Inventory": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0
+        },
+        "components": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rugix_bakery.components.Entry"
+          }
+        },
+        "conflicts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "version",
+        "components",
+        "conflicts"
+      ],
+      "unevaluatedProperties": false
+    },
+    "rugix_bakery.sources.InstalledPackage": {
+      "type": "object",
+      "description": "An installed binary package.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "architecture": {
+          "type": "string"
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rugix_bakery.sources.SourceId"
+          }
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "architecture",
+        "sources"
+      ],
+      "unevaluatedProperties": false
+    },
+    "rugix_bakery.sources.Source": {
+      "type": "object",
+      "description": "A source package or component.",
+      "allOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "$ref": "#/$defs/rugix_bakery.sources.SourceKind"
+            },
+            "name": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "name",
+            "version"
+          ]
+        }
+      ],
+      "properties": {
+        "content": {
+          "$ref": "#/$defs/rugix_bakery.sources.SourceContent"
+        }
+      },
+      "required": [
+        "content"
+      ],
+      "unevaluatedProperties": false
+    },
+    "rugix_bakery.sources.SourceContent": {
+      "description": "Content of a source package or component.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "included"
+            },
+            "files": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/rugix_bakery.sources.SourceFile"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "files"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "exempt"
+            },
+            "versioned": {
+              "type": "boolean"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "reason"
+          ]
+        }
+      ]
+    },
+    "rugix_bakery.sources.SourceFile": {
+      "type": "object",
+      "description": "A file in a source archive.",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "size": {
+          "type": [
+            "integer",
+            "string"
+          ],
+          "format": "uint64",
+          "minimum": 0,
+          "pattern": "^[0-9]+$"
+        },
+        "sha256": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "size",
+        "sha256"
+      ],
+      "unevaluatedProperties": false
+    },
+    "rugix_bakery.sources.SourceId": {
+      "type": "object",
+      "description": "Identity of a source package or component.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/rugix_bakery.sources.SourceKind"
+        },
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "name",
+        "version"
+      ],
+      "unevaluatedProperties": false
+    },
+    "rugix_bakery.sources.SourceKind": {
+      "enum": [
+        "debian",
+        "bakery",
+        "declared"
+      ],
+      "description": "Origin of a source package or component."
+    },
+    "rugix_bakery.sources.SourceManifest": {
+      "type": "object",
+      "description": "Contents of a source archive, stored as `manifest.json` in the archive.",
+      "properties": {
+        "packages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rugix_bakery.sources.InstalledPackage"
+          }
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rugix_bakery.sources.Source"
+          }
+        }
+      },
+      "required": [
+        "packages",
+        "sources"
+      ],
+      "unevaluatedProperties": false
+    },
+    "rugix_bakery.systems.Architecture": {
+      "enum": [
+        "amd64",
+        "arm64",
+        "armv7",
+        "armhf",
+        "arm"
+      ],
+      "description": "Architecture."
+    }
+  }
+}

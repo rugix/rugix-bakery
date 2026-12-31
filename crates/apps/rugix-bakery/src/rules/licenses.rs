@@ -286,7 +286,7 @@ fn resolve_spdx(label: &str, config: &LicenseConfig) -> Option<Str> {
         .map(|_| expression.into())
 }
 
-fn render_notices(report: &LicenseReport) -> String {
+pub(crate) fn render_notices(report: &LicenseReport) -> String {
     let mut output = String::new();
     for package in &report.packages {
         let title = format!(

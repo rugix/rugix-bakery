@@ -1,9 +1,13 @@
 """Verify release evidence against a miniature system with no network inputs."""
 
+import hashlib
 import json
+import shutil
+import subprocess
 import tarfile
 from pathlib import Path
 
+import pytest
 from rugix_testkit import BakeryBuilder
 
 NOTICE = """Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
@@ -306,3 +310,110 @@ PATH="/tmp:$PATH" RECIPE_PARAM_VERSION=v1 RECIPE_PARAM_USE_MUSL=true \\
     ctrl = components["rugix-ctrl"]
     assert ctrl["version"] == "1.2.3"
     assert ctrl["source-url"].endswith("/archive/refs/tags/v1.2.3.tar.gz")
+
+
+def test_check_release(env_project: BakeryBuilder) -> None:
+    """Check policy failure, exact review, stale review and offline tampering."""
+    project = env_project.project_dir
+    output = setup_debian_device(
+        project,
+        """
+[systems.device.compliance]
+enabled = true
+policy.unowned-executable = "error"
+[systems.device.sources]
+exemptions.debian = { app = "fixture", copy = "fixture", legacy = "fixture", changed = "fixture" }
+""",
+    )
+    shutil.copyfile(
+        Path(__file__).parents[1] / "container/run-bakery", project / "run-bakery"
+    )
+    step = project / "recipes/base/steps/00-run.sh"
+    with step.open("a") as script:
+        script.write(
+            """mkdir -p usr/bin var/lib/dpkg/info
+echo 'payload' >'usr/bin/<executable>'
+chmod +x 'usr/bin/<executable>'
+echo 'modified' >usr/bin/app
+ln -s usr/bin bin
+chmod +x usr/bin/app
+mkdir -p boot "$RUGIX_LAYER_DIR/roots/boot"
+echo 'boot' >"$RUGIX_LAYER_DIR/roots/boot/start"
+echo 'root' >boot/start
+echo /bin/app >var/lib/dpkg/info/app.list
+echo /boot/start >>var/lib/dpkg/info/app.list
+echo 'd41d8cd98f00b204e9800998ecf8427e  bin/app' >var/lib/dpkg/info/app.md5sums
+echo 'd41d8cd98f00b204e9800998ecf8427e  usr/bin/removed' >>var/lib/dpkg/info/app.md5sums
+"""
+        )
+    bake = ["bake", "system", "device"]
+    check = ["check-release", "build/device"]
+    with pytest.raises(subprocess.CalledProcessError):
+        env_project.run(bake)
+    report = json.loads((output / "compliance.json").read_bytes())
+    assert report["errors"] == 1
+    findings = {f["code"]: f for f in report["findings"]}
+    assert findings["modified-file"]["subject"] == "/usr/bin/app"
+    assert findings["missing-file"]["subject"] == "/usr/bin/removed"
+    assert findings["unowned-firmware"]["subject"] == "/boot/start"
+    files = json.loads((output / "files.json").read_bytes())["files"]
+    owners = {f["tree"]: f["owners"] for f in files if f["path"] == "/boot/start"}
+    assert owners == {"rootfs": ["app"], "boot": []}
+    assert "missing-sbom" not in findings
+    assert "unexpected-sbom" not in findings
+    assert "missing-notice" in findings
+    assert "source-exemption" in findings
+    html = (output / "compliance.html").read_text()
+    assert "&lt;executable&gt;" in html and "<executable>" not in html
+    with pytest.raises(subprocess.CalledProcessError):
+        env_project.run(check)
+    finding = findings["unowned-executable"]
+    with (project / "rugix-bakery.toml").open("a") as config:
+        config.write("\n[[systems.device.compliance.reviews]]\n")
+        for field in ("code", "subject", "version", "evidence"):
+            config.write(f"{field} = {json.dumps(finding[field])}\n")
+        config.write('reason = "Approved test fixture"\n')
+    env_project.run(bake)
+    env_project.run(check)
+    assert "Approved test fixture" in (output / "compliance.html").read_text()
+    notices = output / "notices.txt"
+    notices.write_text(notices.read_text().replace("Shared text", "tampered"))
+    with pytest.raises(subprocess.CalledProcessError):
+        env_project.run(check)
+    # Even a newly computed outer digest cannot hide a missing shared license.
+    manifest = output / "manifest.json"
+    data = json.loads(manifest.read_bytes())
+    data["outputs"]["notices.txt"] = hashlib.sha256(notices.read_bytes()).hexdigest()
+    manifest.write_text(json.dumps(data))
+    with pytest.raises(subprocess.CalledProcessError):
+        env_project.run(check)
+    step.write_text(step.read_text().replace("d41d8cd9", "aaaaaaaa"))
+    env_project.run(bake)
+    revised = json.loads((output / "compliance.json").read_bytes())
+    changed = {f["code"]: f for f in revised["findings"]}
+    for code in ("missing-file", "modified-file"):
+        assert changed[code]["evidence"] != findings[code]["evidence"]
+    # Move the same checksum to another installed architecture.
+    status = project / "recipes/base/status"
+    status.write_text(
+        status.read_text()
+        + "Package: app\nStatus: install ok installed\nArchitecture: armhf\nVersion: 1.0\n\n"
+    )
+    with step.open("a") as script:
+        script.write("cd var/lib/dpkg/info\nmv app.md5sums app:amd64.md5sums\n")
+    env_project.run(bake)
+    amd64 = json.loads((output / "compliance.json").read_bytes())
+    step.write_text(step.read_text().replace("app:amd64.md5sums", "app:armhf.md5sums"))
+    env_project.run(bake)
+    armhf = json.loads((output / "compliance.json").read_bytes())
+    assert not any(f["code"] == "multiple-owners" for f in armhf["findings"])
+    for code in ("missing-file", "modified-file"):
+        assert next(
+            f["evidence"] for f in amd64["findings"] if f["code"] == code
+        ) != next(f["evidence"] for f in armhf["findings"] if f["code"] == code)
+    step.write_text(step.read_text().replace("payload", "updated payload"))
+    with pytest.raises(subprocess.CalledProcessError):
+        env_project.run(bake)
+    report = json.loads((output / "compliance.json").read_bytes())
+    assert report["errors"] == 1
+    assert any(f["code"] == "stale-review" for f in report["findings"])

@@ -6,6 +6,7 @@ use reportify::Report;
 
 pub mod build;
 pub mod cli;
+mod compliance;
 pub mod components;
 pub mod config;
 pub mod envs;

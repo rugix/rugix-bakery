@@ -1,0 +1,22 @@
+description = "Check file ownership and package integrity."
+category = "Image Assembly"
+
+[inputs.rootfs]
+kind = "directory"
+
+[inputs.boot]
+kind = "directory"
+
+[inputs.config]
+kind = "directory"
+
+[inputs.inventory]
+kind = "file"
+
+[execution]
+type = "run"
+command = ["rugix-bakery", "internal", "exec-rule", "compliance-files"]
+
+[execution.outputs.files]
+kind = "file"
+path = "files.json"

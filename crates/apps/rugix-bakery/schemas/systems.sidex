@@ -1,5 +1,6 @@
 //! System configuration.
 
+import compliance::ComplianceConfig
 import components::InventoryConfig
 import foreign::{NumBytes, ChunkerAlgorithm}
 import rules::{RuleInvocation, ArtifactSource}
@@ -8,6 +9,8 @@ import licenses::LicenseConfig
 import sources::SourcesConfig
 
 record SystemConfig {
+    /// Verify release evidence and enforce project policy.
+    compliance?: ComplianceConfig,
     /// Software components shipped with the output.
     components?: InventoryConfig,
     /// Layer the image is based on.

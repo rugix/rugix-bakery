@@ -89,6 +89,37 @@ pub fn plan_evidence(
             pipeline.insert(name.into(), reports[key].clone());
         }
     }
+    if let Some(policy) = config.compliance.as_ref() {
+        let mut trees = BTreeMap::from([
+            ("rootfs".into(), inputs["rootfs"].clone()),
+            ("inventory".into(), pipeline["components.json"].clone()),
+        ]);
+        for tree in ["boot", "config"] {
+            let artifact = pipeline
+                .remove(format!("audit-{tree}").as_str())
+                .unwrap_or_else(|| inputs[tree].clone());
+            trees.insert(tree.into(), artifact);
+        }
+        let files = planner.core_rule("compliance-files", trees, BTreeMap::new())?;
+        pipeline.insert("files.json".into(), files["files"].clone());
+        let mut evidence = BTreeMap::from([(
+            PathBuf::from("build-context.json"),
+            inputs["context"].clone(),
+        )]);
+        for name in crate::compliance::EVIDENCE {
+            evidence.insert(PathBuf::from(name), pipeline[name].clone());
+        }
+        let report = planner.core_rule(
+            "compliance-report",
+            BTreeMap::from([
+                ("evidence".into(), directory(evidence)),
+                ("policy".into(), Artifact::json(policy)?),
+            ]),
+            BTreeMap::new(),
+        )?;
+        pipeline.insert("compliance.json".into(), report["json"].clone());
+        pipeline.insert("compliance.html".into(), report["html"].clone());
+    }
     Ok(())
 }
 
@@ -170,6 +201,10 @@ impl Pipeline {
             ("sbom.spdx.json".into(), ArtifactKind::File),
             ("sbom.cdx.json".into(), ArtifactKind::File),
         ]);
+        if self.config.compliance.is_some() {
+            outputs.insert("audit-boot".into(), ArtifactKind::Directory);
+            outputs.insert("audit-config".into(), ArtifactKind::Directory);
+        }
         if self.bundle.is_some() {
             outputs.insert("bundle".into(), ArtifactKind::File);
             outputs.insert("hash".into(), ArtifactKind::File);
@@ -439,6 +474,10 @@ impl Pipeline {
             ("sbom.spdx.json".into(), sbom["spdx"].clone()),
             ("sbom.cdx.json".into(), sbom["cyclonedx"].clone()),
         ]);
+        if self.config.compliance.is_some() {
+            outputs.insert("audit-boot".into(), boot["boot"].clone());
+            outputs.insert("audit-config".into(), inputs["config"].clone());
+        }
         if let Some(options) = &self.bundle {
             let target = self.config.target.as_ref().unwrap_or(&Target::Unknown);
             let manifest = match target {

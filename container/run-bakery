@@ -42,7 +42,7 @@ fi
 RUGIX_BAKERY_IMAGE=${RUGIX_BAKERY_IMAGE:-"ghcr.io/rugix/rugix-bakery:${RUGIX_VERSION}"}
 
 reference=""
-if [ "${RUGIX_DEV}" = "false" ] && ! is_image_id "$RUGIX_BAKERY_IMAGE"; then
+if [ "${1:-}" != check-release ] && [ "${RUGIX_DEV}" = "false" ] && ! is_image_id "$RUGIX_BAKERY_IMAGE"; then
     $DOCKER pull "${RUGIX_BAKERY_IMAGE}" >&2
     if [[ "$RUGIX_BAKERY_IMAGE" = *@sha256:* ]]; then
         reference=$RUGIX_BAKERY_IMAGE

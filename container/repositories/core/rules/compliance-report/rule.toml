@@ -1,0 +1,20 @@
+description = "Verify release evidence and apply project policy."
+category = "Image Assembly"
+
+[inputs.evidence]
+kind = "directory"
+
+[inputs.policy]
+kind = "file"
+
+[execution]
+type = "run"
+command = ["rugix-bakery", "internal", "exec-rule", "compliance-report"]
+
+[execution.outputs.json]
+kind = "file"
+path = "compliance.json"
+
+[execution.outputs.html]
+kind = "file"
+path = "compliance.html"

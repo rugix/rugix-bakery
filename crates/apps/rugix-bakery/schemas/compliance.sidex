@@ -1,0 +1,86 @@
+//! Evidence and project policy for one release.
+
+import build_context::BuildContext
+import components::Inventory
+import sources::SourceManifest
+
+record ComplianceConfig {
+    enabled?: bool,
+    /// Map finding codes to their release policy.
+    policy?: [string: Severity],
+    reviews?: [Review],
+}
+
+#[rust(derive(Copy, PartialEq, Eq))]
+#[json(tagged = externally, rename_all = "kebab-case")]
+variant Severity {
+    Warning,
+    Error,
+}
+
+record Review {
+    code: string,
+    subject: string,
+    version: string,
+    /// SHA-256 of the specific finding and its evidence.
+    evidence: string,
+    reason: string,
+    /// Reviewed SPDX expression for an unknown license.
+    license?: string,
+}
+
+record FileInventory {
+    version: u32,
+    files: [FileRecord],
+    missing: [MissingFile],
+}
+
+/// One owner and the expected digest(s) supplied by that owner.
+record FileClaim {
+    name: string,
+    version: string,
+    architecture?: string,
+    expected_md5: [string],
+}
+
+record MissingFile {
+    path: string,
+    tree: string,
+    owners: [string],
+    claims: [FileClaim],
+}
+
+record FileRecord {
+    path: string,
+    tree: string,
+    mode: u32,
+    size: u64,
+    sha256?: string,
+    target?: string,
+    owners: [string],
+    /// Present if the package supplies an MD5 checksum.
+    modified?: bool,
+    claims: [FileClaim],
+}
+
+record ComplianceReport {
+    version: u32,
+    context: BuildContext,
+    inventory: Inventory,
+    sources: SourceManifest,
+    licenses: [string: u64],
+    files: u64,
+    findings: [Finding],
+    policy: ComplianceConfig,
+    errors: u64,
+}
+
+record Finding {
+    code: string,
+    subject: string,
+    version: string,
+    detail: string,
+    evidence: string,
+    severity: Severity,
+    review?: Review,
+}
