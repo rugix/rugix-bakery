@@ -161,7 +161,7 @@ notice = "Redistribution permitted"
             """rugix-build component add --from "$RECIPE_DIR/component.json"
 rugix-build component add vendor-copy --package copy --version 1.0 --image-only --sbom "$RECIPE_DIR/debian.cdx.json"
 rugix-build component add vendor-copy --package legacy --version 1.0 --sbom "$RECIPE_DIR/second.cdx.json"
-rugix-build component add upstream --package app --version 1.0 --license MIT \
+rugix-build component add upstream --package app --version 1.0 --license MIT --purl pkg:deb/debian/app@1.0 \
     --source "$RECIPE_DIR/source" --image-only
 rugix-build component add custom --version 1 --image-only --notice "$RECIPE_DIR/extra"
 """
@@ -207,7 +207,9 @@ rugix-build component add custom --version 1 --image-only --notice "$RECIPE_DIR/
                 sbom = json.loads((output / f"{artifact}.{fmt}.json").read_bytes())
                 packages = {p["name"] for p in sbom[key]}
                 assert ("firmware" in packages) == (artifact == "sbom")
-                assert ("app" in packages) == (artifact == "sbom")
+                assert sum(p["name"] == "app" for p in sbom[key]) == int(
+                    artifact == "sbom"
+                )
                 assert "legacy" in packages
                 assert ("child" in packages) == (artifact == "sbom")
                 assert {"custom", "@vendor/embedded"} <= packages

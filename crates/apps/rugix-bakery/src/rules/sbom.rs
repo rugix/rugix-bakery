@@ -185,38 +185,84 @@ impl Document {
     }
 }
 
-fn find_package(
-    packages: &[Document],
-    indices: Option<&mut Vec<usize>>,
-    wanted: Identity,
-) -> BakeryResult<Option<usize>> {
-    let Some(indices) = indices else {
-        return Ok(None);
-    };
-    let mut matched = None;
-    let mut matched_url = None;
-    for (position, &i) in indices.iter().enumerate() {
-        let purl = packages[i].package_url()?;
-        let arch = purl
-            .as_deref()
-            .and_then(|url| url.split_once('?'))
-            .and_then(|(_, query)| query.split('&').find_map(|p| p.strip_prefix("arch=")));
-        let id = Identity {
-            name: wanted.name,
-            version: wanted.version,
-            architecture: arch,
-            purl: purl.as_deref(),
-            debian: false,
-        };
-        if wanted.matches(id) {
-            if matched.is_some() && matched_url != purl {
-                return Ok(None);
+/// Keep both indexes. A scanner can omit the PURL in one of the two
+/// formats, or spell a package name differently in SPDX and CycloneDX.
+#[derive(Default)]
+struct PackageIndex {
+    names: BTreeMap<(String, String), Vec<usize>>,
+    urls: BTreeMap<(String, String), Vec<usize>>,
+    used: BTreeSet<usize>,
+}
+
+impl PackageIndex {
+    fn new(packages: &[Document], version: &str) -> BakeryResult<Self> {
+        let mut index = Self::default();
+        for (i, item) in packages.iter().enumerate() {
+            let Some(name) = item.string("name") else {
+                continue;
+            };
+            let name = match item.string("group").filter(|s| !s.is_empty()) {
+                Some(group) => format!("{group}/{name}"),
+                None => name.to_owned(),
+            };
+            let version = item.string(version).unwrap_or("NOASSERTION").to_owned();
+            index
+                .names
+                .entry((name, version.clone()))
+                .or_default()
+                .push(i);
+            if let Some(purl) = item.package_url()? {
+                index
+                    .urls
+                    .entry((crate::components::reference_key(&purl), version))
+                    .or_default()
+                    .push(i);
             }
-            matched = Some(position);
-            matched_url = purl;
         }
+        Ok(index)
     }
-    Ok(matched.map(|position| indices.swap_remove(position)))
+
+    /// Take all scanner occurrences of a single unambiguous identity.
+    fn take(&mut self, packages: &[Document], wanted: Identity) -> BakeryResult<Vec<usize>> {
+        let version = wanted.version.to_owned();
+        let indices = wanted
+            .purl
+            .and_then(|url| {
+                self.urls
+                    .get(&(crate::components::reference_key(url), version.clone()))
+            })
+            .or_else(|| self.names.get(&(wanted.name.to_owned(), version)));
+        let mut matches = Vec::new();
+        let mut identity = None;
+        for &i in indices.into_iter().flatten() {
+            if self.used.contains(&i) {
+                continue;
+            }
+            let purl = packages[i].package_url()?;
+            let arch = purl
+                .as_deref()
+                .and_then(|url| url.split_once('?'))
+                .and_then(|(_, query)| query.split('&').find_map(|p| p.strip_prefix("arch=")));
+            let id = Identity {
+                name: wanted.name,
+                version: wanted.version,
+                architecture: arch,
+                purl: purl.as_deref(),
+                debian: false,
+            };
+            if !wanted.matches(id) {
+                continue;
+            }
+            let key = purl.as_deref().map(crate::components::reference_key);
+            if !matches.is_empty() && key != identity {
+                return Ok(Vec::new());
+            }
+            identity = key;
+            matches.push(i);
+        }
+        self.used.extend(&matches);
+        Ok(matches)
+    }
 }
 
 /// Keep Syft's identifiers and relationships intact. Generate identifiers only for
@@ -234,54 +280,24 @@ fn extend(
     let mut document: Document = crate::config::load_json(path)?;
     let mut packages = document.list(items)?;
     let mut relationships = document.list(edges)?;
-    let mut by_identity = BTreeMap::new();
-    for (index, item) in packages.iter().enumerate() {
-        let Some(name) = item.string("name") else {
-            continue;
-        };
-        let name = match item.string("group").filter(|s| !s.is_empty()) {
-            Some(group) => format!("{group}/{name}"),
-            None => name.to_owned(),
-        };
-        let key = (
-            item.package_url()?
-                .map(|p| crate::components::reference_key(&p))
-                .unwrap_or(name),
-            item.string(version).unwrap_or("NOASSERTION").to_owned(),
-        );
-        by_identity.entry(key).or_insert_with(Vec::new).push(index);
-    }
+    let mut index_by_package = PackageIndex::new(&packages, version)?;
     let mut removed = BTreeSet::new();
     let mut refs = BTreeMap::new();
     let mut links = Vec::new();
     for (index, entry) in inventory.components.iter().enumerate() {
         let c = &entry.component;
-        let key = (
-            c.purl
-                .as_deref()
-                .map(crate::components::reference_key)
-                .unwrap_or_else(|| c.name.to_string()),
-            c.version.to_string(),
-        );
-        let existing = find_package(&packages, by_identity.get_mut(&key), Identity::entry(entry))?;
+        let matches = index_by_package.take(&packages, Identity::entry(entry))?;
         if c.distribution
             .is_some_and(|d| d != Distribution::Both && d != target)
         {
-            if let Some(matched) = existing {
-                if let Some(id) = packages[matched].string(identifier) {
+            for i in matches {
+                if let Some(id) = packages[i].string(identifier) {
                     removed.insert(id.to_owned());
-                }
-                let url = packages[matched].package_url()?;
-                for &i in by_identity.get(&key).into_iter().flatten() {
-                    if packages[i].package_url()? == url {
-                        if let Some(id) = packages[i].string(identifier) {
-                            removed.insert(id.to_owned());
-                        }
-                    }
                 }
             }
             continue;
         }
+        let existing = matches.first().copied();
         let item = if let Some(i) = existing {
             &mut packages[i]
         } else {
