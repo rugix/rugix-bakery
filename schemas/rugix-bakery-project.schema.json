@@ -194,6 +194,25 @@
       "format": "date-time",
       "description": "Timestamp."
     },
+    "rugix_bakery.licenses.LicenseConfig": {
+      "type": "object",
+      "properties": {
+        "mappings": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "corrections": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [],
+      "unevaluatedProperties": false
+    },
     "rugix_bakery.repositories.SourceConfig": {
       "description": "Repository source.",
       "anyOf": [
@@ -587,6 +606,9 @@
         },
         "sources": {
           "$ref": "#/$defs/rugix_bakery.sources.SourcesConfig"
+        },
+        "licenses": {
+          "$ref": "#/$defs/rugix_bakery.licenses.LicenseConfig"
         },
         "options": {
           "$ref": "#/$defs/rugix_bakery.systems.SystemOptions"

@@ -43,15 +43,11 @@ impl Planner {
             system: system.to_owned(),
         }));
         let mut outputs = BTreeMap::new();
-        for name in [
-            "rootfs",
-            "boot",
-            "config",
-            "artifacts",
-            "bsp",
-            "context",
-            "layer",
-        ] {
+        for name in super::layers::LAYER_DIRECTORIES
+            .into_iter()
+            .map(|(name, _)| name)
+            .chain(["context", "layer"])
+        {
             outputs.insert(
                 name.into(),
                 Artifact {

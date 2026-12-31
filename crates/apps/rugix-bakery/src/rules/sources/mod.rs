@@ -24,9 +24,9 @@ use self::packages::PackageSources;
 use super::parameters;
 
 mod components;
-mod control;
+pub(crate) mod control;
 mod download;
-mod packages;
+pub(crate) mod packages;
 
 /// Execute the `debian-sources` rule.
 pub fn execute() -> BakeryResult<()> {

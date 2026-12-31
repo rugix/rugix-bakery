@@ -21,7 +21,8 @@ use super::planner::Scope;
 use super::{validate_name, Artifact, ArtifactLocation, Plan, Planner, Task};
 
 /// Named directory outputs shared by layers, extraction, and release preparation.
-pub(crate) const LAYER_DIRECTORIES: [(&str, &str); 5] = [
+pub(crate) const LAYER_DIRECTORIES: [(&str, &str); 6] = [
+    ("evidence", "evidence"),
     ("rootfs", "roots/system"),
     ("boot", "roots/boot"),
     ("config", "roots/config"),

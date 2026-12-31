@@ -19,6 +19,8 @@ use crate::BakeryResult;
     about = "Interact with Rugix Bakery from a rule or recipe"
 )]
 enum Helper {
+    /// Save Debian copyright files before removing documentation in a run step.
+    SaveLicenses,
     /// Resolve an input once and reuse the result.
     #[command(subcommand)]
     Lock(Lock),
@@ -83,16 +85,14 @@ enum Lock {
 }
 
 pub fn run() -> BakeryResult<()> {
-    let helper = Helper::parse();
-    let store = Store(
-        env::var_os("RUGIX_INPUTS")
-            .ok_or_else(|| whatever!("rugix-build requires a build with --lock or --frozen"))?
-            .into(),
-    );
-    let scope = env::var("RUGIX_INPUT_SCOPE").whatever("missing input scope")?;
-    let lock = match helper {
-        Helper::Lock(lock) => lock,
+    match Helper::parse() {
+        Helper::SaveLicenses => crate::rules::licenses::save(),
+        Helper::Lock(lock) => {
+            let (store, scope) = input_store()?;
+            lock_input(store, scope, lock)
+        }
         Helper::Record(record) => {
+            let (store, scope) = input_store()?;
             let (name, request, kind) = match &record {
                 Record::Value { name, request, .. } => (name, request, InputKind::Value),
                 Record::File { name, request, .. } => (name, request, InputKind::File),
@@ -116,9 +116,22 @@ pub fn run() -> BakeryResult<()> {
                     }
                 },
             )?;
-            return Ok(());
+            Ok(())
         }
-    };
+    }
+}
+
+fn input_store() -> BakeryResult<(Store, String)> {
+    let store = Store(
+        env::var_os("RUGIX_INPUTS")
+            .ok_or_else(|| whatever!("rugix-build requires a build with --lock or --frozen"))?
+            .into(),
+    );
+    let scope = env::var("RUGIX_INPUT_SCOPE").whatever("missing input scope")?;
+    Ok((store, scope))
+}
+
+fn lock_input(store: Store, scope: String, lock: Lock) -> BakeryResult<()> {
     let (name, kind, request, command) = match lock {
         Lock::Generate { name, command } => (
             format!("id/{name}"),
