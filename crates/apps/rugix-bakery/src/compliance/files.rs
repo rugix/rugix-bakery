@@ -39,6 +39,8 @@ impl Claims {
         self.owners
             .keys()
             .map(|(name, _, _)| name.clone())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
             .collect()
     }
 

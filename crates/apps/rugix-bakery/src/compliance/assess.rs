@@ -11,7 +11,7 @@ use sidex::types::Str;
 
 use crate::components::import;
 use crate::config::compliance::{
-    ComplianceConfig, ComplianceReport, FileInventory, Finding, Severity,
+    ComplianceConfig, ComplianceReport, FileClaim, FileInventory, Finding, Severity,
 };
 use crate::config::components::{Distribution, Inventory};
 use crate::config::licenses::LicenseReport;
@@ -359,19 +359,30 @@ fn check_sboms(findings: &mut Findings, inventory: &Inventory, dir: &Path) -> Ba
     Ok(())
 }
 
+fn describe_claims(claims: &[FileClaim]) -> String {
+    claims
+        .iter()
+        .map(|claim| {
+            let arch = claim.architecture.as_deref().unwrap_or("unknown");
+            format!("{}:{} {}", claim.name, arch, claim.version)
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 fn check_files(findings: &mut Findings, files: &FileInventory) -> BakeryResult<()> {
     for file in &files.missing {
         let detail = format!(
             "Missing from {}. Claimed by {}",
             file.tree,
-            file.owners.join(", ")
+            describe_claims(&file.claims)
         );
         findings.add("missing-file", &file.path, "", &detail, file)?;
     }
     for file in &files.files {
         let path = file.path.as_str();
         let version = file.sha256.as_deref().unwrap_or("");
-        let owners = file.owners.join(", ");
+        let owners = describe_claims(&file.claims);
         if file.owners.is_empty() {
             if file.tree != "rootfs" || path.contains("/firmware/") || path.starts_with("/boot/") {
                 findings.add(

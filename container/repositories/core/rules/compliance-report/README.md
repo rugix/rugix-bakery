@@ -34,7 +34,7 @@ can produce `missing-file` findings for paths still in package checksum lists.
 | `missing-origin`, `conflict` | Scanner-only findings or inconsistent component declarations |
 | `missing-sbom`, `unexpected-sbom` | Component membership in each image and bundle SBOM |
 | `unowned-executable`, `unowned-firmware` | Executables, libraries and boot files without an owner |
-| `multiple-owners`, `missing-file` | Overlapping claims or absent declared paths |
+| `multiple-owners`, `missing-file` | Overlapping claims or absent declared or checksummed files |
 | `modified-file`, `unverified-file` | Package checksum mismatches or missing checksums |
 | `stale-review` | Review decisions that no longer match current evidence |
 

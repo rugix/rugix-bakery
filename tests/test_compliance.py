@@ -406,6 +406,7 @@ echo 'd41d8cd98f00b204e9800998ecf8427e  usr/bin/removed' >>var/lib/dpkg/info/app
     step.write_text(step.read_text().replace("app:amd64.md5sums", "app:armhf.md5sums"))
     env_project.run(bake)
     armhf = json.loads((output / "compliance.json").read_bytes())
+    assert not any(f["code"] == "multiple-owners" for f in armhf["findings"])
     for code in ("missing-file", "modified-file"):
         assert next(
             f["evidence"] for f in amd64["findings"] if f["code"] == code
