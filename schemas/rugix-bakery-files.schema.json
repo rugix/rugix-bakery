@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rugix_bakery.compliance.FileInventory",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "integer",
+      "format": "uint32",
+      "maximum": 4294967295,
+      "minimum": 0
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/rugix_bakery.compliance.FileRecord"
+      }
+    },
+    "missing": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "version",
+    "files",
+    "missing"
+  ],
+  "unevaluatedProperties": false,
+  "$defs": {
+    "rugix_bakery.compliance.FileRecord": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "tree": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "integer",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0
+        },
+        "size": {
+          "type": [
+            "integer",
+            "string"
+          ],
+          "format": "uint64",
+          "minimum": 0,
+          "pattern": "^[0-9]+$"
+        },
+        "sha256": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "owners": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "modified": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "path",
+        "tree",
+        "mode",
+        "size",
+        "owners"
+      ],
+      "unevaluatedProperties": false
+    }
+  }
+}

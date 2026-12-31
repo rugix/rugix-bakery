@@ -30,6 +30,9 @@ pub struct Args {
 /// Commands of the CLI.
 #[derive(Debug, Parser)]
 pub enum Command {
+    /// Verify a release against its trusted build manifest and compliance evidence
+    /// offline.
+    CheckRelease { directory: PathBuf },
     /// Rebuild a system offline from a trusted archive and keep the artifacts.
     ///
     /// Warn if outputs differ. Use reproduce to require an exact match.

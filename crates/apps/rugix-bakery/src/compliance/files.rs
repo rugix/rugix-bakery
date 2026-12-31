@@ -1,0 +1,180 @@
+//! Inspect prepared filesystem trees without following symlinks. The Debian
+//! database supplies claims, never the list of files to inspect.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs::{self, File};
+use std::io::{self, Read};
+use std::os::unix::fs::MetadataExt;
+use std::path::Path;
+
+use reportify::{whatever, ResultExt};
+use sha2::{Digest, Sha256};
+use sidex::types::Str;
+
+use crate::config::compliance::{FileInventory, FileRecord};
+use crate::config::components::Inventory;
+use crate::rules::sources::packages;
+use crate::BakeryResult;
+
+#[derive(Default)]
+struct Claims {
+    owners: BTreeSet<Str>,
+    checksums: BTreeSet<String>,
+    declared: bool,
+}
+
+pub fn execute() -> BakeryResult<()> {
+    let inputs = Path::new("/run/rugix/bakery/work/inputs");
+    let inventory: Inventory = crate::config::load_json(&inputs.join("inventory"))?;
+    let mut claims = debian(&inputs.join("rootfs"))?;
+    for entry in inventory.components {
+        let component = entry.component;
+        for path in component.files.into_iter().flatten() {
+            let claim = claims.entry(path.to_string()).or_default();
+            claim.owners.insert(component.name.clone());
+            claim.declared = true;
+        }
+    }
+    let mut inventory = FileInventory::new(1, Default::default(), Default::default());
+    for tree in ["rootfs", "boot", "config"] {
+        walk(&inputs.join(tree), tree, &mut claims, &mut inventory)?;
+    }
+    for (path, claim) in claims {
+        if claim.declared {
+            inventory.missing.push(path.into());
+        }
+    }
+    inventory
+        .files
+        .sort_by(|a, b| (&a.path, &a.tree).cmp(&(&b.path, &b.tree)));
+    super::write(
+        Path::new("/run/rugix/bakery/work/outputs/files.json"),
+        &inventory,
+    )
+}
+
+fn debian(root: &Path) -> BakeryResult<BTreeMap<String, Claims>> {
+    let mut claims = BTreeMap::<String, Claims>::new();
+    for package in packages::installed(root)? {
+        for suffix in ["list", "md5sums"] {
+            let Some(contents) = read_info(root, &package.name, &package.architecture, suffix)?
+            else {
+                continue;
+            };
+            for line in contents.lines() {
+                if suffix == "list" {
+                    claims
+                        .entry(line.to_owned())
+                        .or_default()
+                        .owners
+                        .insert(package.name.clone());
+                } else if let Some((hash, path)) = line.split_once("  ") {
+                    let claim = claims
+                        .entry(format!("/{}", path.trim_start_matches("./")))
+                        .or_default();
+                    claim.owners.insert(package.name.clone());
+                    claim.checksums.insert(hash.to_owned());
+                }
+            }
+        }
+    }
+    Ok(claims)
+}
+
+fn read_info(
+    root: &Path,
+    name: &str,
+    architecture: &str,
+    suffix: &str,
+) -> BakeryResult<Option<String>> {
+    for base in [format!("{name}:{architecture}"), name.to_owned()] {
+        let path = format!("var/lib/dpkg/info/{base}.{suffix}");
+        match packages::resolve(root, &path).and_then(fs::read_to_string) {
+            Ok(text) => return Ok(Some(text)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(e).whatever_with(|_| format!("unable to read {path}")),
+        }
+    }
+    Ok(None)
+}
+
+fn walk(
+    root: &Path,
+    tree: &str,
+    claims: &mut BTreeMap<String, Claims>,
+    inventory: &mut FileInventory,
+) -> BakeryResult<()> {
+    let mut pending = vec![root.to_owned()];
+    while let Some(dir) = pending.pop() {
+        for file in fs::read_dir(&dir).whatever_with(|_| format!("unable to read {dir:?}"))? {
+            let file = file.whatever("unable to enumerate files")?;
+            let path = file.path();
+            let metadata = file.metadata().whatever("unable to read file metadata")?;
+            if metadata.is_dir() {
+                pending.push(path);
+                continue;
+            }
+            let relative = path
+                .strip_prefix(root)
+                .expect("path belongs to tree")
+                .to_str()
+                .ok_or_else(|| whatever!("non-UTF-8 file name {path:?}"))?;
+            let name = if tree == "rootfs" {
+                format!("/{relative}")
+            } else {
+                format!("/{tree}/{relative}")
+            };
+            let claim = claims.remove(&name).unwrap_or_default();
+            let mut record = FileRecord {
+                path: name.into(),
+                tree: tree.into(),
+                mode: metadata.mode(),
+                size: metadata.len(),
+                sha256: None,
+                target: None,
+                owners: claim.owners.into_iter().collect(),
+                modified: None,
+            };
+            if metadata.is_file() {
+                let (hash, modified) = inspect(&path, &claim.checksums)?;
+                record.sha256 = Some(hash.into());
+                record.modified = modified;
+            } else if metadata.is_symlink() {
+                let target = fs::read_link(&path).whatever("unable to read symlink")?;
+                record.target = Some(
+                    target
+                        .to_str()
+                        .ok_or_else(|| whatever!("non-UTF-8 symlink {path:?}"))?
+                        .into(),
+                );
+                if !claim.checksums.is_empty() {
+                    record.modified = Some(true);
+                }
+            }
+            inventory.files.push(record);
+        }
+    }
+    Ok(())
+}
+
+fn inspect(path: &Path, checksums: &BTreeSet<String>) -> BakeryResult<(String, Option<bool>)> {
+    let mut input = File::open(path).whatever_with(|_| format!("unable to read {path:?}"))?;
+    let mut sha = Sha256::new();
+    let mut md5 = (!checksums.is_empty()).then(md5::Context::new);
+    let mut buffer = [0; 65536];
+    loop {
+        let n = input.read(&mut buffer).whatever("unable to hash file")?;
+        if n == 0 {
+            break;
+        }
+        sha.update(&buffer[..n]);
+        if let Some(context) = &mut md5 {
+            context.consume(&buffer[..n]);
+        }
+    }
+    let modified = md5.map(|context| {
+        let digest = format!("{:x}", context.finalize());
+        checksums.iter().any(|expected| expected != &digest)
+    });
+    Ok((hex::encode(sha.finalize()), modified))
+}

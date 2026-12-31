@@ -24,6 +24,20 @@ pub fn assemble(
     context: ExecutionContext,
     selection: &super::ArtifactSelection,
 ) -> BakeryResult<()> {
+    let mut expanded;
+    let enabled = config
+        .compliance
+        .as_ref()
+        .is_some_and(|c| c.enabled.unwrap_or(true));
+    let config = if enabled {
+        expanded = config.clone();
+        expanded.components.get_or_insert_default();
+        expanded.licenses.get_or_insert_default();
+        expanded.sources.get_or_insert_default();
+        &expanded
+    } else {
+        config
+    };
     let products = config
         .bundle
         .as_ref()
@@ -38,6 +52,7 @@ pub fn assemble(
     let mut outputs = planner.system_graph(config, inputs, pipeline)?;
     outputs.insert("build-context.json".into(), context_artifact);
     selection.select(&mut outputs)?;
+    let check = enabled && outputs.contains_key("compliance.json");
     let plan = planner.finish(outputs);
     let mut executor = Executor::for_project(project, context)?;
     let mut artifacts = executor.execute(&plan)?;
@@ -52,5 +67,9 @@ pub fn assemble(
             &mut artifacts,
         )?;
     }
-    build::publish(&artifacts, output, project.dir())
+    build::publish(&artifacts, output, project.dir())?;
+    if check {
+        crate::compliance::enforce(&output.join("compliance.json"))?;
+    }
+    Ok(())
 }

@@ -22,7 +22,7 @@ mod inventory;
 mod layout;
 pub mod licenses;
 mod sbom;
-mod sources;
+pub(crate) mod sources;
 mod standard;
 mod verified;
 
@@ -61,6 +61,8 @@ pub fn execute(name: &str) -> BakeryResult<()> {
         "prepare-boot" => standard::prepare_boot(),
         "assemble-disk" => standard::assemble_disk(),
         "sbom" | "components" => sbom::execute(name == "components"),
+        "compliance-files" => crate::compliance::files::execute(),
+        "compliance-report" => crate::compliance::report(),
         "debian-licenses" => licenses::execute(),
         "debian-sources" => sources::execute(),
         "archive-tree" => standard::archive_tree(),

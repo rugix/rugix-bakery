@@ -26,6 +26,65 @@
   "required": [],
   "unevaluatedProperties": false,
   "$defs": {
+    "rugix_bakery.compliance.ComplianceConfig": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "policy": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/rugix_bakery.compliance.Severity"
+          }
+        },
+        "reviews": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rugix_bakery.compliance.Review"
+          }
+        }
+      },
+      "required": [],
+      "unevaluatedProperties": false
+    },
+    "rugix_bakery.compliance.Review": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "license": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "subject",
+        "version",
+        "evidence",
+        "reason"
+      ],
+      "unevaluatedProperties": false
+    },
+    "rugix_bakery.compliance.Severity": {
+      "enum": [
+        "warning",
+        "error"
+      ]
+    },
     "rugix_bakery.components.InventoryConfig": {
       "type": "object",
       "description": "Collect component declarations from a layer and any additional rule outputs.",
@@ -629,6 +688,9 @@
     "rugix_bakery.systems.SystemConfig": {
       "type": "object",
       "properties": {
+        "compliance": {
+          "$ref": "#/$defs/rugix_bakery.compliance.ComplianceConfig"
+        },
         "components": {
           "$ref": "#/$defs/rugix_bakery.components.InventoryConfig"
         },
