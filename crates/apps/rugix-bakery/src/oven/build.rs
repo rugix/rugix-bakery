@@ -35,6 +35,19 @@ pub fn assemble(
     } else {
         BTreeMap::new()
     };
+    if let Some(licenses) = &config.licenses {
+        let reports = planner.core_rule(
+            "debian-licenses",
+            BTreeMap::from([
+                ("rootfs".into(), inputs["rootfs"].clone()),
+                ("evidence".into(), inputs["evidence"].clone()),
+                ("config".into(), Artifact::json(licenses)?),
+            ]),
+            BTreeMap::new(),
+        )?;
+        pipeline.insert("licenses.json".into(), reports["licenses"].clone());
+        pipeline.insert("notices.txt".into(), reports["notices"].clone());
+    }
     if let Some(sources) = &config.sources {
         let archive = super::pipeline::plan_sources(&mut planner, &inputs, config, sources)?;
         pipeline.insert("sources.tar".into(), archive);

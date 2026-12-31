@@ -5,6 +5,7 @@ rm -rf generated/*
 sidex generate json-schema generated/
 
 mkdir -p ../../../schemas
+cp generated/rugix_bakery.licenses.LicenseReport.schema.json ../../../schemas/rugix-bakery-licenses.schema.json
 cp generated/rugix_bakery.projects.ProjectConfig.schema.json ../../../schemas/rugix-bakery-project.schema.json
 cp generated/rugix_bakery.layers.LayerConfig.schema.json ../../../schemas/rugix-bakery-layer.schema.json
 cp generated/rugix_bakery.mixins.MixinConfig.schema.json ../../../schemas/rugix-bakery-mixin.schema.json

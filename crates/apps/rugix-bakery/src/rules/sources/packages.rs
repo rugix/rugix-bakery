@@ -438,7 +438,7 @@ fn stage_config(rootfs: &Path, config: &Path) -> BakeryResult<()> {
 /// Resolve a path like a process in the root filesystem would.
 ///
 /// Without this, absolute links would refer to files of the build container.
-fn resolve(rootfs: &Path, path: &str) -> io::Result<PathBuf> {
+pub(crate) fn resolve(rootfs: &Path, path: &str) -> io::Result<PathBuf> {
     let rootfs = File::open(rootfs)?;
     let descriptor = fcntl::openat2(
         rootfs.as_raw_fd(),

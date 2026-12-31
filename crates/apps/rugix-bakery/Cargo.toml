@@ -21,6 +21,7 @@ russh = "0.65.0"
 russh-sftp = "2.1.1"
 serde = { version = "1.0.171", features = ["derive", "rc"] }
 sha1 = "0.10.5"
+spdx.workspace = true
 sha2.workspace = true
 shlex.workspace = true
 tempfile.workspace = true

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Collect copyright notices for Debian systems with a `[systems.device.licenses]`
+  table. The `core/debian-licenses` rule creates `notices.txt` and `licenses.json`.
+  Run `rugix-build save-licenses` in a recipe before stripping documentation.
+
 - Lock the Bakery image, Git repositories, build environments, layer imports,
   APT downloads, and values or files requested by rules and recipes.
   Use `--lock` to start a lockfile. Ordinary builds refresh it while preserving

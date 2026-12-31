@@ -1,0 +1,40 @@
+//! Original notices and license analysis for a system.
+
+#[json(rename_all = "kebab-case")]
+record LicenseConfig {
+    /// Debian license labels mapped to reviewed SPDX expressions.
+    mappings?: [string: string],
+    /// Conclusions for specific packages, keyed by binary package name.
+    corrections?: [string: string],
+}
+
+/// Evidence for the packages present in the final system.
+record LicenseReport {
+    version: u32,
+    packages: [PackageLicense],
+    /// Texts from common-licenses, keyed by file name.
+    texts: [string: string],
+}
+
+record PackageLicense {
+    name: string,
+    version: string,
+    architecture: string,
+    /// Original copyright file, including unstructured notices.
+    notice?: string,
+    paragraphs: [LicenseParagraph],
+    /// Project conclusion, separate from detected licenses.
+    conclusion?: string,
+    /// Referenced common license files that could not be collected.
+    missing: [string],
+}
+
+/// A Debian copyright paragraph with file, copyright or license information.
+record LicenseParagraph {
+    files?: string,
+    copyright?: string,
+    /// Label as written by the package maintainer.
+    label?: string,
+    /// Present when the paragraph's license label resolves to an SPDX expression.
+    spdx?: string,
+}

@@ -6203,6 +6203,872 @@ pub mod layers {
         }
     }
 }
+pub mod licenses {
+    #![doc = "Original notices and license analysis for a system.\n"]
+    #![allow(
+        clippy::all,
+        clippy::pedantic,
+        clippy::nursery,
+        clippy::cargo,
+        dead_code
+    )]
+    #[doc = ""]
+    #[derive(Clone, Debug)]
+    pub struct LicenseConfig {
+        #[doc = "Debian license labels mapped to reviewed SPDX expressions.\n"]
+        pub mappings:
+            ::std::option::Option<::sidex::types::Map<::sidex::types::Str, ::sidex::types::Str>>,
+        #[doc = "Conclusions for specific packages, keyed by binary package name.\n"]
+        pub corrections:
+            ::std::option::Option<::sidex::types::Map<::sidex::types::Str, ::sidex::types::Str>>,
+    }
+    #[automatically_derived]
+    impl ::sidex::Shaped for LicenseConfig {
+        const SHAPE: &'static ::sidex::Shape = &::sidex::Shape::new(
+            "::rugix_bakery::licenses::LicenseConfig",
+            ::sidex::shape::ShapeKind::Record(::sidex::shape::RecordShape::new(&[
+                ::sidex::shape::FieldShape::new(
+                    "mappings",
+                    ::sidex::shape::shape_of::<
+                        ::sidex::types::Map<::sidex::types::Str, ::sidex::types::Str>,
+                    >,
+                )
+                .with_docs("Debian license labels mapped to reviewed SPDX expressions.\n")
+                .optional(),
+                ::sidex::shape::FieldShape::new(
+                    "corrections",
+                    ::sidex::shape::shape_of::<
+                        ::sidex::types::Map<::sidex::types::Str, ::sidex::types::Str>,
+                    >,
+                )
+                .with_docs("Conclusions for specific packages, keyed by binary package name.\n")
+                .optional(),
+            ])),
+        )
+        .with_attrs(&[::sidex::shape::Attr::List {
+            path: "json",
+            args: &[::sidex::shape::Attr::Assign {
+                path: "rename_all",
+                value: ::sidex::shape::AttrValue::String("kebab-case"),
+            }],
+        }]);
+    }
+    #[automatically_derived]
+    impl ::sidex::Encode for LicenseConfig {
+        fn encode(&self) -> ::sidex::View<'_> {
+            ::sidex::View::Record(self)
+        }
+    }
+    #[automatically_derived]
+    #[allow(deprecated)]
+    impl ::sidex::encode::RecordView for LicenseConfig {
+        fn shape(&self) -> &'static ::sidex::Shape {
+            <Self as ::sidex::Shaped>::SHAPE
+        }
+        fn field(&self, index: usize) -> ::std::option::Option<::sidex::View<'_>> {
+            match index {
+                0usize => self
+                    .mappings
+                    .as_ref()
+                    .map(|value| ::sidex::Encode::encode(value)),
+                1usize => self
+                    .corrections
+                    .as_ref()
+                    .map(|value| ::sidex::Encode::encode(value)),
+                _ => ::std::option::Option::None,
+            }
+        }
+    }
+    #[automatically_derived]
+    #[allow(deprecated)]
+    impl ::sidex::Decode for LicenseConfig {
+        fn decode(
+            decoder: &mut dyn ::sidex::Decoder,
+        ) -> ::std::result::Result<Self, ::sidex::DecodeError> {
+            let mut __field_0 = ::std::option::Option::<
+                ::sidex::types::Map<::sidex::types::Str, ::sidex::types::Str>,
+            >::None;
+            let mut __field_1 = ::std::option::Option::<
+                ::sidex::types::Map<::sidex::types::Str, ::sidex::types::Str>,
+            >::None;
+            decoder.record(<Self as ::sidex::Shaped>::SHAPE, &mut |index, decoder| {
+                match index {
+                    0usize => {
+                        __field_0 = ::std::option::Option::Some(<::sidex::types::Map<
+                            ::sidex::types::Str,
+                            ::sidex::types::Str,
+                        > as ::sidex::Decode>::decode(
+                            decoder
+                        )?)
+                    }
+                    1usize => {
+                        __field_1 = ::std::option::Option::Some(<::sidex::types::Map<
+                            ::sidex::types::Str,
+                            ::sidex::types::Str,
+                        > as ::sidex::Decode>::decode(
+                            decoder
+                        )?)
+                    }
+                    _ => {}
+                }
+                ::std::result::Result::Ok(())
+            })?;
+            ::std::result::Result::Ok(Self {
+                mappings: __field_0,
+                corrections: __field_1,
+            })
+        }
+    }
+    impl LicenseConfig {
+        #[doc = "Creates a new [`LicenseConfig`]."]
+        pub fn new() -> Self {
+            Self {
+                mappings: ::std::default::Default::default(),
+                corrections: ::std::default::Default::default(),
+            }
+        }
+        #[doc = "Sets the value of `mappings`."]
+        pub fn set_mappings(
+            &mut self,
+            mappings: ::std::option::Option<
+                ::sidex::types::Map<::sidex::types::Str, ::sidex::types::Str>,
+            >,
+        ) -> &mut Self {
+            self.mappings = mappings;
+            self
+        }
+        #[doc = "Sets the value of `mappings`."]
+        pub fn with_mappings(
+            mut self,
+            mappings: ::std::option::Option<
+                ::sidex::types::Map<::sidex::types::Str, ::sidex::types::Str>,
+            >,
+        ) -> Self {
+            self.mappings = mappings;
+            self
+        }
+        #[doc = "Sets the value of `corrections`."]
+        pub fn set_corrections(
+            &mut self,
+            corrections: ::std::option::Option<
+                ::sidex::types::Map<::sidex::types::Str, ::sidex::types::Str>,
+            >,
+        ) -> &mut Self {
+            self.corrections = corrections;
+            self
+        }
+        #[doc = "Sets the value of `corrections`."]
+        pub fn with_corrections(
+            mut self,
+            corrections: ::std::option::Option<
+                ::sidex::types::Map<::sidex::types::Str, ::sidex::types::Str>,
+            >,
+        ) -> Self {
+            self.corrections = corrections;
+            self
+        }
+    }
+    impl ::std::default::Default for LicenseConfig {
+        fn default() -> Self {
+            Self::new()
+        }
+    }
+    #[automatically_derived]
+    impl ::serde::Serialize for LicenseConfig {
+        fn serialize<__S: ::serde::Serializer>(
+            &self,
+            serializer: __S,
+        ) -> ::std::result::Result<__S::Ok, __S::Error> {
+            ::sidex::serde::serialize(self, serializer)
+        }
+    }
+    #[automatically_derived]
+    impl<'de> ::serde::Deserialize<'de> for LicenseConfig {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            deserializer: __D,
+        ) -> ::std::result::Result<Self, __D::Error> {
+            ::sidex::serde::deserialize(deserializer)
+        }
+    }
+    #[doc = "Evidence for the packages present in the final system.\n"]
+    #[derive(Clone, Debug)]
+    pub struct LicenseReport {
+        #[doc = ""]
+        pub version: u32,
+        #[doc = ""]
+        pub packages: ::sidex::types::Seq<PackageLicense>,
+        #[doc = "Texts from common-licenses, keyed by file name.\n"]
+        pub texts: ::sidex::types::Map<::sidex::types::Str, ::sidex::types::Str>,
+    }
+    #[automatically_derived]
+    impl ::sidex::Shaped for LicenseReport {
+        const SHAPE: &'static ::sidex::Shape = &::sidex::Shape::new(
+            "::rugix_bakery::licenses::LicenseReport",
+            ::sidex::shape::ShapeKind::Record(::sidex::shape::RecordShape::new(&[
+                ::sidex::shape::FieldShape::new("version", ::sidex::shape::shape_of::<u32>),
+                ::sidex::shape::FieldShape::new(
+                    "packages",
+                    ::sidex::shape::shape_of::<::sidex::types::Seq<PackageLicense>>,
+                ),
+                ::sidex::shape::FieldShape::new(
+                    "texts",
+                    ::sidex::shape::shape_of::<
+                        ::sidex::types::Map<::sidex::types::Str, ::sidex::types::Str>,
+                    >,
+                )
+                .with_docs("Texts from common-licenses, keyed by file name.\n"),
+            ])),
+        )
+        .with_docs("Evidence for the packages present in the final system.\n");
+    }
+    #[automatically_derived]
+    impl ::sidex::Encode for LicenseReport {
+        fn encode(&self) -> ::sidex::View<'_> {
+            ::sidex::View::Record(self)
+        }
+    }
+    #[automatically_derived]
+    #[allow(deprecated)]
+    impl ::sidex::encode::RecordView for LicenseReport {
+        fn shape(&self) -> &'static ::sidex::Shape {
+            <Self as ::sidex::Shaped>::SHAPE
+        }
+        fn field(&self, index: usize) -> ::std::option::Option<::sidex::View<'_>> {
+            match index {
+                0usize => ::std::option::Option::Some(::sidex::Encode::encode(&self.version)),
+                1usize => ::std::option::Option::Some(::sidex::Encode::encode(&self.packages)),
+                2usize => ::std::option::Option::Some(::sidex::Encode::encode(&self.texts)),
+                _ => ::std::option::Option::None,
+            }
+        }
+    }
+    #[automatically_derived]
+    #[allow(deprecated)]
+    impl ::sidex::Decode for LicenseReport {
+        fn decode(
+            decoder: &mut dyn ::sidex::Decoder,
+        ) -> ::std::result::Result<Self, ::sidex::DecodeError> {
+            let mut __field_0 = ::std::option::Option::<u32>::None;
+            let mut __field_1 = ::std::option::Option::<::sidex::types::Seq<PackageLicense>>::None;
+            let mut __field_2 = ::std::option::Option::<
+                ::sidex::types::Map<::sidex::types::Str, ::sidex::types::Str>,
+            >::None;
+            decoder.record(<Self as ::sidex::Shaped>::SHAPE, &mut |index, decoder| {
+                match index {
+                    0usize => {
+                        __field_0 =
+                            ::std::option::Option::Some(<u32 as ::sidex::Decode>::decode(decoder)?)
+                    }
+                    1usize => {
+                        __field_1 = ::std::option::Option::Some(<::sidex::types::Seq<
+                            PackageLicense,
+                        > as ::sidex::Decode>::decode(
+                            decoder
+                        )?)
+                    }
+                    2usize => {
+                        __field_2 = ::std::option::Option::Some(<::sidex::types::Map<
+                            ::sidex::types::Str,
+                            ::sidex::types::Str,
+                        > as ::sidex::Decode>::decode(
+                            decoder
+                        )?)
+                    }
+                    _ => {}
+                }
+                ::std::result::Result::Ok(())
+            })?;
+            ::std::result::Result::Ok(Self {
+                version: __field_0
+                    .ok_or_else(|| ::sidex::DecodeError::new("missing field `version`"))?,
+                packages: __field_1
+                    .ok_or_else(|| ::sidex::DecodeError::new("missing field `packages`"))?,
+                texts: __field_2
+                    .ok_or_else(|| ::sidex::DecodeError::new("missing field `texts`"))?,
+            })
+        }
+    }
+    impl LicenseReport {
+        #[doc = "Creates a new [`LicenseReport`]."]
+        pub fn new(
+            version: u32,
+            packages: ::sidex::types::Seq<PackageLicense>,
+            texts: ::sidex::types::Map<::sidex::types::Str, ::sidex::types::Str>,
+        ) -> Self {
+            Self {
+                version: version,
+                packages: packages,
+                texts: texts,
+            }
+        }
+        #[doc = "Sets the value of `version`."]
+        pub fn set_version(&mut self, version: u32) -> &mut Self {
+            self.version = version;
+            self
+        }
+        #[doc = "Sets the value of `version`."]
+        pub fn with_version(mut self, version: u32) -> Self {
+            self.version = version;
+            self
+        }
+        #[doc = "Sets the value of `packages`."]
+        pub fn set_packages(&mut self, packages: ::sidex::types::Seq<PackageLicense>) -> &mut Self {
+            self.packages = packages;
+            self
+        }
+        #[doc = "Sets the value of `packages`."]
+        pub fn with_packages(mut self, packages: ::sidex::types::Seq<PackageLicense>) -> Self {
+            self.packages = packages;
+            self
+        }
+        #[doc = "Sets the value of `texts`."]
+        pub fn set_texts(
+            &mut self,
+            texts: ::sidex::types::Map<::sidex::types::Str, ::sidex::types::Str>,
+        ) -> &mut Self {
+            self.texts = texts;
+            self
+        }
+        #[doc = "Sets the value of `texts`."]
+        pub fn with_texts(
+            mut self,
+            texts: ::sidex::types::Map<::sidex::types::Str, ::sidex::types::Str>,
+        ) -> Self {
+            self.texts = texts;
+            self
+        }
+    }
+    #[automatically_derived]
+    impl ::serde::Serialize for LicenseReport {
+        fn serialize<__S: ::serde::Serializer>(
+            &self,
+            serializer: __S,
+        ) -> ::std::result::Result<__S::Ok, __S::Error> {
+            ::sidex::serde::serialize(self, serializer)
+        }
+    }
+    #[automatically_derived]
+    impl<'de> ::serde::Deserialize<'de> for LicenseReport {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            deserializer: __D,
+        ) -> ::std::result::Result<Self, __D::Error> {
+            ::sidex::serde::deserialize(deserializer)
+        }
+    }
+    #[doc = ""]
+    #[derive(Clone, Debug)]
+    pub struct PackageLicense {
+        #[doc = ""]
+        pub name: ::sidex::types::Str,
+        #[doc = ""]
+        pub version: ::sidex::types::Str,
+        #[doc = ""]
+        pub architecture: ::sidex::types::Str,
+        #[doc = "Original copyright file, including unstructured notices.\n"]
+        pub notice: ::std::option::Option<::sidex::types::Str>,
+        #[doc = ""]
+        pub paragraphs: ::sidex::types::Seq<LicenseParagraph>,
+        #[doc = "Project conclusion, separate from detected licenses.\n"]
+        pub conclusion: ::std::option::Option<::sidex::types::Str>,
+        #[doc = "Referenced common license files that could not be collected.\n"]
+        pub missing: ::sidex::types::Seq<::sidex::types::Str>,
+    }
+    #[automatically_derived]
+    impl ::sidex::Shaped for PackageLicense {
+        const SHAPE: &'static ::sidex::Shape = &::sidex::Shape::new(
+            "::rugix_bakery::licenses::PackageLicense",
+            ::sidex::shape::ShapeKind::Record(::sidex::shape::RecordShape::new(&[
+                ::sidex::shape::FieldShape::new(
+                    "name",
+                    ::sidex::shape::shape_of::<::sidex::types::Str>,
+                ),
+                ::sidex::shape::FieldShape::new(
+                    "version",
+                    ::sidex::shape::shape_of::<::sidex::types::Str>,
+                ),
+                ::sidex::shape::FieldShape::new(
+                    "architecture",
+                    ::sidex::shape::shape_of::<::sidex::types::Str>,
+                ),
+                ::sidex::shape::FieldShape::new(
+                    "notice",
+                    ::sidex::shape::shape_of::<::sidex::types::Str>,
+                )
+                .with_docs("Original copyright file, including unstructured notices.\n")
+                .optional(),
+                ::sidex::shape::FieldShape::new(
+                    "paragraphs",
+                    ::sidex::shape::shape_of::<::sidex::types::Seq<LicenseParagraph>>,
+                ),
+                ::sidex::shape::FieldShape::new(
+                    "conclusion",
+                    ::sidex::shape::shape_of::<::sidex::types::Str>,
+                )
+                .with_docs("Project conclusion, separate from detected licenses.\n")
+                .optional(),
+                ::sidex::shape::FieldShape::new(
+                    "missing",
+                    ::sidex::shape::shape_of::<::sidex::types::Seq<::sidex::types::Str>>,
+                )
+                .with_docs("Referenced common license files that could not be collected.\n"),
+            ])),
+        );
+    }
+    #[automatically_derived]
+    impl ::sidex::Encode for PackageLicense {
+        fn encode(&self) -> ::sidex::View<'_> {
+            ::sidex::View::Record(self)
+        }
+    }
+    #[automatically_derived]
+    #[allow(deprecated)]
+    impl ::sidex::encode::RecordView for PackageLicense {
+        fn shape(&self) -> &'static ::sidex::Shape {
+            <Self as ::sidex::Shaped>::SHAPE
+        }
+        fn field(&self, index: usize) -> ::std::option::Option<::sidex::View<'_>> {
+            match index {
+                0usize => ::std::option::Option::Some(::sidex::Encode::encode(&self.name)),
+                1usize => ::std::option::Option::Some(::sidex::Encode::encode(&self.version)),
+                2usize => ::std::option::Option::Some(::sidex::Encode::encode(&self.architecture)),
+                3usize => self
+                    .notice
+                    .as_ref()
+                    .map(|value| ::sidex::Encode::encode(value)),
+                4usize => ::std::option::Option::Some(::sidex::Encode::encode(&self.paragraphs)),
+                5usize => self
+                    .conclusion
+                    .as_ref()
+                    .map(|value| ::sidex::Encode::encode(value)),
+                6usize => ::std::option::Option::Some(::sidex::Encode::encode(&self.missing)),
+                _ => ::std::option::Option::None,
+            }
+        }
+    }
+    #[automatically_derived]
+    #[allow(deprecated)]
+    impl ::sidex::Decode for PackageLicense {
+        fn decode(
+            decoder: &mut dyn ::sidex::Decoder,
+        ) -> ::std::result::Result<Self, ::sidex::DecodeError> {
+            let mut __field_0 = ::std::option::Option::<::sidex::types::Str>::None;
+            let mut __field_1 = ::std::option::Option::<::sidex::types::Str>::None;
+            let mut __field_2 = ::std::option::Option::<::sidex::types::Str>::None;
+            let mut __field_3 = ::std::option::Option::<::sidex::types::Str>::None;
+            let mut __field_4 =
+                ::std::option::Option::<::sidex::types::Seq<LicenseParagraph>>::None;
+            let mut __field_5 = ::std::option::Option::<::sidex::types::Str>::None;
+            let mut __field_6 =
+                ::std::option::Option::<::sidex::types::Seq<::sidex::types::Str>>::None;
+            decoder.record(<Self as ::sidex::Shaped>::SHAPE, &mut |index, decoder| {
+                match index {
+                    0usize => {
+                        __field_0 = ::std::option::Option::Some(
+                            <::sidex::types::Str as ::sidex::Decode>::decode(decoder)?,
+                        )
+                    }
+                    1usize => {
+                        __field_1 = ::std::option::Option::Some(
+                            <::sidex::types::Str as ::sidex::Decode>::decode(decoder)?,
+                        )
+                    }
+                    2usize => {
+                        __field_2 = ::std::option::Option::Some(
+                            <::sidex::types::Str as ::sidex::Decode>::decode(decoder)?,
+                        )
+                    }
+                    3usize => {
+                        __field_3 = ::std::option::Option::Some(
+                            <::sidex::types::Str as ::sidex::Decode>::decode(decoder)?,
+                        )
+                    }
+                    4usize => {
+                        __field_4 = ::std::option::Option::Some(<::sidex::types::Seq<
+                            LicenseParagraph,
+                        > as ::sidex::Decode>::decode(
+                            decoder
+                        )?)
+                    }
+                    5usize => {
+                        __field_5 = ::std::option::Option::Some(
+                            <::sidex::types::Str as ::sidex::Decode>::decode(decoder)?,
+                        )
+                    }
+                    6usize => {
+                        __field_6 = ::std::option::Option::Some(<::sidex::types::Seq<
+                            ::sidex::types::Str,
+                        > as ::sidex::Decode>::decode(
+                            decoder
+                        )?)
+                    }
+                    _ => {}
+                }
+                ::std::result::Result::Ok(())
+            })?;
+            ::std::result::Result::Ok(Self {
+                name: __field_0.ok_or_else(|| ::sidex::DecodeError::new("missing field `name`"))?,
+                version: __field_1
+                    .ok_or_else(|| ::sidex::DecodeError::new("missing field `version`"))?,
+                architecture: __field_2
+                    .ok_or_else(|| ::sidex::DecodeError::new("missing field `architecture`"))?,
+                notice: __field_3,
+                paragraphs: __field_4
+                    .ok_or_else(|| ::sidex::DecodeError::new("missing field `paragraphs`"))?,
+                conclusion: __field_5,
+                missing: __field_6
+                    .ok_or_else(|| ::sidex::DecodeError::new("missing field `missing`"))?,
+            })
+        }
+    }
+    impl PackageLicense {
+        #[doc = "Creates a new [`PackageLicense`]."]
+        pub fn new(
+            name: impl ::std::convert::Into<::sidex::types::Str>,
+            version: impl ::std::convert::Into<::sidex::types::Str>,
+            architecture: impl ::std::convert::Into<::sidex::types::Str>,
+            paragraphs: ::sidex::types::Seq<LicenseParagraph>,
+            missing: ::sidex::types::Seq<::sidex::types::Str>,
+        ) -> Self {
+            Self {
+                name: name.into(),
+                version: version.into(),
+                architecture: architecture.into(),
+                paragraphs: paragraphs,
+                missing: missing,
+                notice: ::std::default::Default::default(),
+                conclusion: ::std::default::Default::default(),
+            }
+        }
+        #[doc = "Sets the value of `name`."]
+        pub fn set_name(
+            &mut self,
+            name: impl ::std::convert::Into<::sidex::types::Str>,
+        ) -> &mut Self {
+            self.name = name.into();
+            self
+        }
+        #[doc = "Sets the value of `name`."]
+        pub fn with_name(mut self, name: impl ::std::convert::Into<::sidex::types::Str>) -> Self {
+            self.name = name.into();
+            self
+        }
+        #[doc = "Sets the value of `version`."]
+        pub fn set_version(
+            &mut self,
+            version: impl ::std::convert::Into<::sidex::types::Str>,
+        ) -> &mut Self {
+            self.version = version.into();
+            self
+        }
+        #[doc = "Sets the value of `version`."]
+        pub fn with_version(
+            mut self,
+            version: impl ::std::convert::Into<::sidex::types::Str>,
+        ) -> Self {
+            self.version = version.into();
+            self
+        }
+        #[doc = "Sets the value of `architecture`."]
+        pub fn set_architecture(
+            &mut self,
+            architecture: impl ::std::convert::Into<::sidex::types::Str>,
+        ) -> &mut Self {
+            self.architecture = architecture.into();
+            self
+        }
+        #[doc = "Sets the value of `architecture`."]
+        pub fn with_architecture(
+            mut self,
+            architecture: impl ::std::convert::Into<::sidex::types::Str>,
+        ) -> Self {
+            self.architecture = architecture.into();
+            self
+        }
+        #[doc = "Sets the value of `notice`."]
+        pub fn set_notice(
+            &mut self,
+            notice: ::std::option::Option<::sidex::types::Str>,
+        ) -> &mut Self {
+            self.notice = notice;
+            self
+        }
+        #[doc = "Sets the value of `notice`."]
+        pub fn with_notice(mut self, notice: ::std::option::Option<::sidex::types::Str>) -> Self {
+            self.notice = notice;
+            self
+        }
+        #[doc = "Sets the value of `paragraphs`."]
+        pub fn set_paragraphs(
+            &mut self,
+            paragraphs: ::sidex::types::Seq<LicenseParagraph>,
+        ) -> &mut Self {
+            self.paragraphs = paragraphs;
+            self
+        }
+        #[doc = "Sets the value of `paragraphs`."]
+        pub fn with_paragraphs(
+            mut self,
+            paragraphs: ::sidex::types::Seq<LicenseParagraph>,
+        ) -> Self {
+            self.paragraphs = paragraphs;
+            self
+        }
+        #[doc = "Sets the value of `conclusion`."]
+        pub fn set_conclusion(
+            &mut self,
+            conclusion: ::std::option::Option<::sidex::types::Str>,
+        ) -> &mut Self {
+            self.conclusion = conclusion;
+            self
+        }
+        #[doc = "Sets the value of `conclusion`."]
+        pub fn with_conclusion(
+            mut self,
+            conclusion: ::std::option::Option<::sidex::types::Str>,
+        ) -> Self {
+            self.conclusion = conclusion;
+            self
+        }
+        #[doc = "Sets the value of `missing`."]
+        pub fn set_missing(
+            &mut self,
+            missing: ::sidex::types::Seq<::sidex::types::Str>,
+        ) -> &mut Self {
+            self.missing = missing;
+            self
+        }
+        #[doc = "Sets the value of `missing`."]
+        pub fn with_missing(mut self, missing: ::sidex::types::Seq<::sidex::types::Str>) -> Self {
+            self.missing = missing;
+            self
+        }
+    }
+    #[automatically_derived]
+    impl ::serde::Serialize for PackageLicense {
+        fn serialize<__S: ::serde::Serializer>(
+            &self,
+            serializer: __S,
+        ) -> ::std::result::Result<__S::Ok, __S::Error> {
+            ::sidex::serde::serialize(self, serializer)
+        }
+    }
+    #[automatically_derived]
+    impl<'de> ::serde::Deserialize<'de> for PackageLicense {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            deserializer: __D,
+        ) -> ::std::result::Result<Self, __D::Error> {
+            ::sidex::serde::deserialize(deserializer)
+        }
+    }
+    #[doc = "A Debian copyright paragraph with file, copyright or license information.\n"]
+    #[derive(Clone, Debug)]
+    pub struct LicenseParagraph {
+        #[doc = ""]
+        pub files: ::std::option::Option<::sidex::types::Str>,
+        #[doc = ""]
+        pub copyright: ::std::option::Option<::sidex::types::Str>,
+        #[doc = "Label as written by the package maintainer.\n"]
+        pub label: ::std::option::Option<::sidex::types::Str>,
+        #[doc = "Present when the paragraph's license label resolves to an SPDX expression.\n"]
+        pub spdx: ::std::option::Option<::sidex::types::Str>,
+    }
+    #[automatically_derived]
+    impl ::sidex::Shaped for LicenseParagraph {
+        const SHAPE: &'static ::sidex::Shape = &::sidex::Shape::new(
+            "::rugix_bakery::licenses::LicenseParagraph",
+            ::sidex::shape::ShapeKind::Record(::sidex::shape::RecordShape::new(&[
+                ::sidex::shape::FieldShape::new(
+                    "files",
+                    ::sidex::shape::shape_of::<::sidex::types::Str>,
+                )
+                .optional(),
+                ::sidex::shape::FieldShape::new(
+                    "copyright",
+                    ::sidex::shape::shape_of::<::sidex::types::Str>,
+                )
+                .optional(),
+                ::sidex::shape::FieldShape::new(
+                    "label",
+                    ::sidex::shape::shape_of::<::sidex::types::Str>,
+                )
+                .with_docs("Label as written by the package maintainer.\n")
+                .optional(),
+                ::sidex::shape::FieldShape::new(
+                    "spdx",
+                    ::sidex::shape::shape_of::<::sidex::types::Str>,
+                )
+                .with_docs(
+                    "Present when the paragraph's license label resolves to an SPDX expression.\n",
+                )
+                .optional(),
+            ])),
+        )
+        .with_docs("A Debian copyright paragraph with file, copyright or license information.\n");
+    }
+    #[automatically_derived]
+    impl ::sidex::Encode for LicenseParagraph {
+        fn encode(&self) -> ::sidex::View<'_> {
+            ::sidex::View::Record(self)
+        }
+    }
+    #[automatically_derived]
+    #[allow(deprecated)]
+    impl ::sidex::encode::RecordView for LicenseParagraph {
+        fn shape(&self) -> &'static ::sidex::Shape {
+            <Self as ::sidex::Shaped>::SHAPE
+        }
+        fn field(&self, index: usize) -> ::std::option::Option<::sidex::View<'_>> {
+            match index {
+                0usize => self
+                    .files
+                    .as_ref()
+                    .map(|value| ::sidex::Encode::encode(value)),
+                1usize => self
+                    .copyright
+                    .as_ref()
+                    .map(|value| ::sidex::Encode::encode(value)),
+                2usize => self
+                    .label
+                    .as_ref()
+                    .map(|value| ::sidex::Encode::encode(value)),
+                3usize => self
+                    .spdx
+                    .as_ref()
+                    .map(|value| ::sidex::Encode::encode(value)),
+                _ => ::std::option::Option::None,
+            }
+        }
+    }
+    #[automatically_derived]
+    #[allow(deprecated)]
+    impl ::sidex::Decode for LicenseParagraph {
+        fn decode(
+            decoder: &mut dyn ::sidex::Decoder,
+        ) -> ::std::result::Result<Self, ::sidex::DecodeError> {
+            let mut __field_0 = ::std::option::Option::<::sidex::types::Str>::None;
+            let mut __field_1 = ::std::option::Option::<::sidex::types::Str>::None;
+            let mut __field_2 = ::std::option::Option::<::sidex::types::Str>::None;
+            let mut __field_3 = ::std::option::Option::<::sidex::types::Str>::None;
+            decoder.record(<Self as ::sidex::Shaped>::SHAPE, &mut |index, decoder| {
+                match index {
+                    0usize => {
+                        __field_0 = ::std::option::Option::Some(
+                            <::sidex::types::Str as ::sidex::Decode>::decode(decoder)?,
+                        )
+                    }
+                    1usize => {
+                        __field_1 = ::std::option::Option::Some(
+                            <::sidex::types::Str as ::sidex::Decode>::decode(decoder)?,
+                        )
+                    }
+                    2usize => {
+                        __field_2 = ::std::option::Option::Some(
+                            <::sidex::types::Str as ::sidex::Decode>::decode(decoder)?,
+                        )
+                    }
+                    3usize => {
+                        __field_3 = ::std::option::Option::Some(
+                            <::sidex::types::Str as ::sidex::Decode>::decode(decoder)?,
+                        )
+                    }
+                    _ => {}
+                }
+                ::std::result::Result::Ok(())
+            })?;
+            ::std::result::Result::Ok(Self {
+                files: __field_0,
+                copyright: __field_1,
+                label: __field_2,
+                spdx: __field_3,
+            })
+        }
+    }
+    impl LicenseParagraph {
+        #[doc = "Creates a new [`LicenseParagraph`]."]
+        pub fn new() -> Self {
+            Self {
+                files: ::std::default::Default::default(),
+                copyright: ::std::default::Default::default(),
+                label: ::std::default::Default::default(),
+                spdx: ::std::default::Default::default(),
+            }
+        }
+        #[doc = "Sets the value of `files`."]
+        pub fn set_files(
+            &mut self,
+            files: ::std::option::Option<::sidex::types::Str>,
+        ) -> &mut Self {
+            self.files = files;
+            self
+        }
+        #[doc = "Sets the value of `files`."]
+        pub fn with_files(mut self, files: ::std::option::Option<::sidex::types::Str>) -> Self {
+            self.files = files;
+            self
+        }
+        #[doc = "Sets the value of `copyright`."]
+        pub fn set_copyright(
+            &mut self,
+            copyright: ::std::option::Option<::sidex::types::Str>,
+        ) -> &mut Self {
+            self.copyright = copyright;
+            self
+        }
+        #[doc = "Sets the value of `copyright`."]
+        pub fn with_copyright(
+            mut self,
+            copyright: ::std::option::Option<::sidex::types::Str>,
+        ) -> Self {
+            self.copyright = copyright;
+            self
+        }
+        #[doc = "Sets the value of `label`."]
+        pub fn set_label(
+            &mut self,
+            label: ::std::option::Option<::sidex::types::Str>,
+        ) -> &mut Self {
+            self.label = label;
+            self
+        }
+        #[doc = "Sets the value of `label`."]
+        pub fn with_label(mut self, label: ::std::option::Option<::sidex::types::Str>) -> Self {
+            self.label = label;
+            self
+        }
+        #[doc = "Sets the value of `spdx`."]
+        pub fn set_spdx(&mut self, spdx: ::std::option::Option<::sidex::types::Str>) -> &mut Self {
+            self.spdx = spdx;
+            self
+        }
+        #[doc = "Sets the value of `spdx`."]
+        pub fn with_spdx(mut self, spdx: ::std::option::Option<::sidex::types::Str>) -> Self {
+            self.spdx = spdx;
+            self
+        }
+    }
+    impl ::std::default::Default for LicenseParagraph {
+        fn default() -> Self {
+            Self::new()
+        }
+    }
+    #[automatically_derived]
+    impl ::serde::Serialize for LicenseParagraph {
+        fn serialize<__S: ::serde::Serializer>(
+            &self,
+            serializer: __S,
+        ) -> ::std::result::Result<__S::Ok, __S::Error> {
+            ::sidex::serde::serialize(self, serializer)
+        }
+    }
+    #[automatically_derived]
+    impl<'de> ::serde::Deserialize<'de> for LicenseParagraph {
+        fn deserialize<__D: ::serde::Deserializer<'de>>(
+            deserializer: __D,
+        ) -> ::std::result::Result<Self, __D::Error> {
+            ::sidex::serde::deserialize(deserializer)
+        }
+    }
+}
 pub mod mixins {
     #![doc = "Mixin configuration.\n"]
     #![allow(
@@ -13064,6 +13930,8 @@ pub mod systems {
         pub bundle: ::std::option::Option<SystemBundleConfig>,
         #[doc = "Publish the sources of a Debian system as `sources.tar`.\n"]
         pub sources: ::std::option::Option<super::sources::SourcesConfig>,
+        #[doc = "Collect Debian notices and license evidence.\n"]
+        pub licenses: ::std::option::Option<super::licenses::LicenseConfig>,
         #[doc = "Additional options.\n"]
         pub options: ::std::option::Option<SystemOptions>,
     }
@@ -13126,6 +13994,12 @@ pub mod systems {
                 .with_docs("Publish the sources of a Debian system as `sources.tar`.\n")
                 .optional(),
                 ::sidex::shape::FieldShape::new(
+                    "licenses",
+                    ::sidex::shape::shape_of::<super::licenses::LicenseConfig>,
+                )
+                .with_docs("Collect Debian notices and license evidence.\n")
+                .optional(),
+                ::sidex::shape::FieldShape::new(
                     "options",
                     ::sidex::shape::shape_of::<SystemOptions>,
                 )
@@ -13179,6 +14053,10 @@ pub mod systems {
                     .as_ref()
                     .map(|value| ::sidex::Encode::encode(value)),
                 9usize => self
+                    .licenses
+                    .as_ref()
+                    .map(|value| ::sidex::Encode::encode(value)),
+                10usize => self
                     .options
                     .as_ref()
                     .map(|value| ::sidex::Encode::encode(value)),
@@ -13206,7 +14084,8 @@ pub mod systems {
             >::None;
             let mut __field_7 = ::std::option::Option::<SystemBundleConfig>::None;
             let mut __field_8 = ::std::option::Option::<super::sources::SourcesConfig>::None;
-            let mut __field_9 = ::std::option::Option::<SystemOptions>::None;
+            let mut __field_9 = ::std::option::Option::<super::licenses::LicenseConfig>::None;
+            let mut __field_10 = ::std::option::Option::<SystemOptions>::None;
             decoder.record(<Self as ::sidex::Shaped>::SHAPE, &mut |index, decoder| {
                 match index {
                     0usize => {
@@ -13264,6 +14143,11 @@ pub mod systems {
                     }
                     9usize => {
                         __field_9 = ::std::option::Option::Some(
+                            <super::licenses::LicenseConfig as ::sidex::Decode>::decode(decoder)?,
+                        )
+                    }
+                    10usize => {
+                        __field_10 = ::std::option::Option::Some(
                             <SystemOptions as ::sidex::Decode>::decode(decoder)?,
                         )
                     }
@@ -13283,7 +14167,8 @@ pub mod systems {
                 outputs: __field_6,
                 bundle: __field_7,
                 sources: __field_8,
-                options: __field_9,
+                licenses: __field_9,
+                options: __field_10,
             })
         }
     }
@@ -13303,6 +14188,7 @@ pub mod systems {
                 outputs: ::std::default::Default::default(),
                 bundle: ::std::default::Default::default(),
                 sources: ::std::default::Default::default(),
+                licenses: ::std::default::Default::default(),
                 options: ::std::default::Default::default(),
             }
         }
@@ -13432,6 +14318,22 @@ pub mod systems {
             sources: ::std::option::Option<super::sources::SourcesConfig>,
         ) -> Self {
             self.sources = sources;
+            self
+        }
+        #[doc = "Sets the value of `licenses`."]
+        pub fn set_licenses(
+            &mut self,
+            licenses: ::std::option::Option<super::licenses::LicenseConfig>,
+        ) -> &mut Self {
+            self.licenses = licenses;
+            self
+        }
+        #[doc = "Sets the value of `licenses`."]
+        pub fn with_licenses(
+            mut self,
+            licenses: ::std::option::Option<super::licenses::LicenseConfig>,
+        ) -> Self {
+            self.licenses = licenses;
             self
         }
         #[doc = "Sets the value of `options`."]

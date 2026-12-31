@@ -3,6 +3,7 @@
 import foreign::{NumBytes, ChunkerAlgorithm}
 import rules::{RuleInvocation, ArtifactSource}
 import images::{ImageLayout, SquashfsOptions}
+import licenses::LicenseConfig
 import sources::SourcesConfig
 
 record SystemConfig {
@@ -24,6 +25,8 @@ record SystemConfig {
     bundle?: SystemBundleConfig,
     /// Publish the sources of a Debian system as `sources.tar`.
     sources?: SourcesConfig,
+    /// Collect Debian notices and license evidence.
+    licenses?: LicenseConfig,
     /// Additional options.
     options?: SystemOptions,
 }

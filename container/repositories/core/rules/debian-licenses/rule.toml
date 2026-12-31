@@ -1,0 +1,28 @@
+description = "Collect copyright notices and analyze Debian licenses."
+category = "Image Assembly"
+
+[inputs.rootfs]
+kind = "directory"
+description = "Debian root filesystem."
+
+[inputs.config]
+kind = "file"
+description = "License mappings and package corrections."
+default = { path = "rules/debian-licenses/defaults/empty.toml" }
+
+[inputs.evidence]
+kind = "directory"
+description = "Notices saved before removing documentation."
+default = { path = "rules/debian-licenses/defaults" }
+
+[execution]
+type = "run"
+command = ["rugix-bakery", "internal", "exec-rule", "debian-licenses"]
+
+[execution.outputs.licenses]
+kind = "file"
+path = "licenses.json"
+
+[execution.outputs.notices]
+kind = "file"
+path = "notices.txt"

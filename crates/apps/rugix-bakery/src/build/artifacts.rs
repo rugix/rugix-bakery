@@ -104,7 +104,7 @@ impl Artifacts {
             ArtifactLocation::Unpack(archive) => {
                 let archive = self.resolve(archive, results)?;
                 let hash = self.hash(&archive)?;
-                let destination = self.trees.join(format!("layer-{hash}"));
+                let destination = self.trees.join(format!("layer-v2-{hash}"));
                 if !destination.is_dir() {
                     let temporary = tempfile::tempdir_in(&self.trees)
                         .whatever("unable to create layer extraction workspace")?;

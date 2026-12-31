@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rugix_bakery.licenses.LicenseReport",
+  "type": "object",
+  "description": "Evidence for the packages present in the final system.",
+  "properties": {
+    "version": {
+      "type": "integer",
+      "format": "uint32",
+      "maximum": 4294967295,
+      "minimum": 0
+    },
+    "packages": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/rugix_bakery.licenses.PackageLicense"
+      }
+    },
+    "texts": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "version",
+    "packages",
+    "texts"
+  ],
+  "unevaluatedProperties": false,
+  "$defs": {
+    "rugix_bakery.licenses.LicenseParagraph": {
+      "type": "object",
+      "description": "A Debian copyright paragraph with file, copyright or license information.",
+      "properties": {
+        "files": {
+          "type": "string"
+        },
+        "copyright": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "spdx": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "unevaluatedProperties": false
+    },
+    "rugix_bakery.licenses.PackageLicense": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "architecture": {
+          "type": "string"
+        },
+        "notice": {
+          "type": "string"
+        },
+        "paragraphs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rugix_bakery.licenses.LicenseParagraph"
+          }
+        },
+        "conclusion": {
+          "type": "string"
+        },
+        "missing": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "architecture",
+        "paragraphs",
+        "missing"
+      ],
+      "unevaluatedProperties": false
+    }
+  }
+}
