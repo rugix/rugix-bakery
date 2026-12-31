@@ -165,7 +165,7 @@ pub fn save(
                 .component
                 .dependencies
                 .get_or_insert_default()
-                .push(child.name.clone());
+                .push(super::reference(&child).into());
             let mut embedded = Entry::new(
                 child,
                 format!("sbom:{origin}/{}", entry.component.name),

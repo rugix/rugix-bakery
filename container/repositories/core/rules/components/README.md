@@ -45,14 +45,22 @@ sbom = "vendor.cdx.json"
 For a version selected during a build, run the helper from a recipe step.
 
 ```sh
+rugix-build lock file source --output /tmp/source -- cat "$RECIPE_DIR/controller.tar.gz"
 rugix-build component add controller --version "$version" \
     --file /usr/bin/controller --license Apache-2.0 \
     --notice "$RECIPE_DIR/LICENSE" --source-input source
 ```
 
 Here, `source` names a file already acquired with `rugix-build lock` or
-`rugix-build record` in the same recipe or rule. Registration also works without a
-lockfile. Use `--source PATH` for a local file or `--source-url HTTPS_URL`
+`rugix-build record` in the same recipe or rule. Without a lockfile, replace the two commands with the following.
+
+```sh
+rugix-build component add controller --version "$version" \
+    --file /usr/bin/controller --license Apache-2.0 \
+    --notice "$RECIPE_DIR/LICENSE" --source "$RECIPE_DIR/controller.tar.gz"
+```
+
+Use `--source-url HTTPS_URL`
 for a source archive. Bakery fetches the URL when collecting sources. Supply
 `--source-sha256` to verify its contents against an expected digest.
 
@@ -87,7 +95,9 @@ inputs = [{ rule = { node = "vendor", output = "metadata" } }]
 
 ## Document Source Exemptions
 
-Source collection fails if a declared component lacks sources. Record a
+Debian enrichments can use the installed package's sources. An imported
+component inherits its parent's source references. For other declarations,
+supply sources or record a
 reviewed exception for an exact version in `rugix-bakery.toml`.
 
 ```toml
@@ -99,5 +109,9 @@ reason = "Vendor distributes this firmware in binary form under agreement 42."
 ```
 
 The archive manifest records the reason. A version change requires a new
-decision. The existing `exemptions` table also accepts a `declared` section
-for decisions that apply to every version.
+decision. To exempt all versions, use a name instead.
+
+```toml
+[systems.device.sources.exemptions.declared]
+radio-firmware = "Agreement 42 covers all versions of this binary."
+```

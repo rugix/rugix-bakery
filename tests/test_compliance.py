@@ -98,6 +98,10 @@ def test_component_evidence(env_project: BakeryBuilder) -> None:
 [systems.device.components]
 inputs = [{ rule = { node = "vendor", output = "metadata" } }]
 
+[systems.device.outputs]
+"copy.spdx.json" = { rule = { node = "target", output = "sbom.spdx.json" } }
+"copy.notices" = { rule = { node = "target", output = "notices.txt" } }
+
 [systems.device.rules.vendor]
 uses = "vendor"
 
@@ -140,9 +144,15 @@ notice = "Redistribution permitted"
         '{"name":"@vendor/embedded","versionInfo":"3"},'
         '{"name":"@vendor/embedded","versionInfo":"4"}]}'
     )
+    (recipe / "debian.cdx.json").write_text(
+        '{"bomFormat":"CycloneDX","components":['
+        '{"name":"child","version":"5","type":"library"},'
+        '{"name":"legacy","version":"1.0","type":"library"}]}'
+    )
     with (recipe / "steps/00-run.sh").open("a") as script:
         script.write(
             """rugix-build component add --from "$RECIPE_DIR/component.json"
+rugix-build component add vendor-copy --package copy --version 1.0 --image-only --sbom "$RECIPE_DIR/debian.cdx.json"
 rugix-build component add upstream --package app --version 1.0 --license MIT \
     --source "$RECIPE_DIR/source" --image-only
 rugix-build component add custom --version 1 --image-only --source "$RECIPE_DIR/source"
@@ -153,10 +163,21 @@ rugix-build component add custom --version 1 --image-only --source "$RECIPE_DIR/
         inventory = json.loads((output / "components.json").read_bytes())
         names = [e["component"]["name"] for e in inventory["components"]]
         assert names.count("app") == 1
-        assert {"firmware", "@vendor/embedded", "custom"} <= set(names)
+        child = next(
+            e for e in inventory["components"] if e["component"]["name"] == "child"
+        )
+        assert child["sourceIds"] == [
+            {"kind": "debian", "name": "copy", "version": "1.0"}
+        ]
+        assert {"firmware", "custom"} <= set(names)
         assert names.count("@vendor/embedded") == 2
         assert not any(name.startswith("/") for name in names)
-        assert any("ambiguous dependency" in c for c in inventory["conflicts"])
+        assert not any("ambiguous dependency" in c for c in inventory["conflicts"])
+        for src, dst in [
+            ("sbom.spdx.json", "copy.spdx.json"),
+            ("notices.txt", "copy.notices"),
+        ]:
+            assert (output / src).read_bytes() == (output / dst).read_bytes()
         app = next(
             e for e in inventory["components"] if e["component"]["name"] == "app"
         )
@@ -167,6 +188,8 @@ rugix-build component add custom --version 1 --image-only --source "$RECIPE_DIR/
                 packages = {p["name"] for p in sbom[key]}
                 assert ("firmware" in packages) == (artifact == "sbom")
                 assert ("app" in packages) == (artifact == "sbom")
+                assert "legacy" in packages
+                assert ("child" in packages) == (artifact == "sbom")
                 assert {"custom", "@vendor/embedded"} <= packages
                 if artifact == "sbom" and fmt == "spdx":
                     app = next(p for p in sbom[key] if p["name"] == "app")

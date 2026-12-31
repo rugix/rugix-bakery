@@ -27,6 +27,14 @@ pub fn register_static(
     Ok(())
 }
 
+pub fn reference(component: &Component) -> String {
+    component
+        .purl
+        .as_ref()
+        .map(ToString::to_string)
+        .unwrap_or_else(|| format!("{}@{}", component.name, component.version))
+}
+
 pub fn declared_id(component: &Component) -> SourceId {
     SourceId::new(
         SourceKind::Declared,

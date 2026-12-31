@@ -13,6 +13,7 @@ use crate::config::build_context::BuildContext;
 use crate::config::components::{Component, Distribution, Inventory};
 use crate::BakeryResult;
 
+use super::inventory::Identity;
 use super::{epoch_command, run};
 
 /// Preserve Syft's third-party document fields while normalizing volatile metadata.
@@ -184,6 +185,35 @@ impl Document {
     }
 }
 
+fn find_package(
+    packages: &[Document],
+    indices: Option<&mut Vec<usize>>,
+    wanted: Identity,
+) -> BakeryResult<Option<usize>> {
+    let Some(indices) = indices else {
+        return Ok(None);
+    };
+    let mut matched = None;
+    for (position, &i) in indices.iter().enumerate() {
+        let purl = packages[i].package_url()?;
+        let arch = purl
+            .as_deref()
+            .and_then(|url| url.split_once('?'))
+            .and_then(|(_, query)| query.split('&').find_map(|p| p.strip_prefix("arch=")));
+        let id = Identity {
+            name: wanted.name,
+            version: wanted.version,
+            architecture: arch,
+            purl: purl.as_deref(),
+            debian: false,
+        };
+        if wanted.matches(id) && matched.replace(position).is_some() {
+            return Ok(None);
+        }
+    }
+    Ok(matched.map(|position| indices.swap_remove(position)))
+}
+
 /// Keep Syft's identifiers and relationships intact. Generate identifiers only for
 /// packages missing from this format, then connect the newly declared dependencies.
 fn extend(
@@ -220,25 +250,7 @@ fn extend(
     for (index, entry) in inventory.components.iter().enumerate() {
         let c = &entry.component;
         let key = (c.name.to_string(), c.version.to_string());
-        let mut matched = None;
-        if let Some(indices) = by_identity.get_mut(&key) {
-            for (position, &i) in indices.iter().enumerate() {
-                if let Some(purl) = &c.purl {
-                    if packages[i]
-                        .package_url()?
-                        .is_some_and(|url| url != purl.as_str())
-                    {
-                        continue;
-                    }
-                }
-                matched = Some((position, i));
-                break;
-            }
-            if let Some((position, _)) = matched {
-                indices.swap_remove(position);
-            }
-        }
-        let existing = matched.map(|(_, i)| i);
+        let existing = find_package(&packages, by_identity.get_mut(&key), Identity::entry(entry))?;
         if c.distribution
             .is_some_and(|d| d != Distribution::Both && d != target)
         {
@@ -268,9 +280,11 @@ fn extend(
             Format::Spdx => spdx(item, c)?,
             Format::CycloneDx => cyclonedx(item, c)?,
         }
-        refs.entry(&c.name)
-            .and_modify(|r| *r = None)
-            .or_insert(Some(id.clone()));
+        for name in [c.name.to_string(), crate::components::reference(c)] {
+            refs.entry(name)
+                .and_modify(|r| *r = None)
+                .or_insert(Some(id.clone()));
+        }
         if let Some(dependencies) = &c.dependencies {
             links.push((id, dependencies));
         }
@@ -289,7 +303,7 @@ fn extend(
     for (id, names) in links {
         let targets: Vec<_> = names
             .iter()
-            .filter_map(|name| refs.get(name)?.as_deref())
+            .filter_map(|name| refs.get(name.as_str())?.as_deref())
             .collect();
         match format {
             Format::Spdx => {

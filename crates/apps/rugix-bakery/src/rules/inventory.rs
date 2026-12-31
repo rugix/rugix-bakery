@@ -63,6 +63,7 @@ pub fn collect(inputs: &Path) -> BakeryResult<Inventory> {
 /// decides which files belong to a source. The upstream ID survives a rename.
 pub fn resolve(records: &Path, installed: &[InstalledPackage]) -> BakeryResult<Vec<Declaration>> {
     let mut declarations = components::read(records)?;
+    let mut parents = std::collections::BTreeMap::new();
     for declaration in &mut declarations {
         let entry = &mut declaration.entry;
         if !entry.source_ids.is_empty() {
@@ -80,6 +81,7 @@ pub fn resolve(records: &Path, installed: &[InstalledPackage]) -> BakeryResult<V
                 c.name = p.name.clone();
                 c.architecture = Some(p.architecture.clone());
                 entry.source_ids = p.sources.clone();
+                parents.insert(id.clone(), p.sources.clone());
                 if entry.materials.is_empty() && c.source_url.is_none() {
                     continue;
                 }
@@ -91,7 +93,20 @@ pub fn resolve(records: &Path, installed: &[InstalledPackage]) -> BakeryResult<V
                 }
             }
         }
-        entry.source_ids.push(id);
+        entry.source_ids.push(id.clone());
+        parents.insert(id, entry.source_ids.clone());
+    }
+    for declaration in &mut declarations {
+        let entry = &mut declaration.entry;
+        if entry.origin.starts_with("sbom:") {
+            let resolved = entry.source_ids.first().and_then(|id| parents.get(id));
+            entry.source_ids = resolved.cloned().ok_or_else(|| {
+                reportify::whatever!(
+                    "missing parent of embedded component {}",
+                    entry.component.name
+                )
+            })?;
+        }
     }
     Ok(declarations)
 }
@@ -109,7 +124,10 @@ pub fn scan(inventory: &mut Inventory, path: &Path) -> BakeryResult<()> {
             if inventory
                 .components
                 .iter()
-                .filter(|e| e.component.name == *name)
+                .filter(|e| {
+                    e.component.name == *name
+                        || crate::components::reference(&e.component) == name.as_str()
+                })
                 .count()
                 != 1
             {
@@ -135,23 +153,61 @@ fn union(left: &mut Option<Seq<Str>>, right: Option<Seq<Str>>) {
     }
 }
 
+/// Identifiers refine a name and version. Debian and non-Debian PURLs
+/// cannot identify the same binary, even before Syft supplies a Debian PURL.
+#[derive(Clone, Copy)]
+pub struct Identity<'a> {
+    pub name: &'a str,
+    pub version: &'a str,
+    pub architecture: Option<&'a str>,
+    pub purl: Option<&'a str>,
+    pub debian: bool,
+}
+
+impl<'a> Identity<'a> {
+    pub fn entry(entry: &'a Entry) -> Self {
+        let c = &entry.component;
+        Self {
+            name: &c.name,
+            version: &c.version,
+            architecture: c.architecture.as_deref(),
+            purl: c.purl.as_deref(),
+            debian: entry.origin == "dpkg" || c.package.is_some(),
+        }
+    }
+
+    pub fn matches(self, other: Self) -> bool {
+        if self.name != other.name || self.version != other.version {
+            return false;
+        }
+        if self.debian && other.purl.is_some_and(|p| !p.starts_with("pkg:deb/"))
+            || other.debian && self.purl.is_some_and(|p| !p.starts_with("pkg:deb/"))
+        {
+            return false;
+        }
+        if let (Some(a), Some(b)) = (self.architecture, other.architecture) {
+            if a != b {
+                return false;
+            }
+        }
+        self.purl.is_none() || other.purl.is_none() || self.purl == other.purl
+    }
+}
+
 fn merge(inventory: &mut Inventory, entry: Entry, scanner: bool) {
     let new = &entry.component;
-    let mut candidates = inventory.components.iter_mut().filter(|existing| {
-        let old = &existing.component;
-        old.name == new.name
-            && old.version == new.version
-            && (old.architecture.is_none()
-                || new.architecture.is_none()
-                || old.architecture == new.architecture)
-            && (old.purl.is_none() || new.purl.is_none() || old.purl == new.purl)
-    });
+    let mut candidates = inventory
+        .components
+        .iter_mut()
+        .filter(|existing| Identity::entry(existing).matches(Identity::entry(&entry)));
     let Some(existing) = candidates.next() else {
-        if inventory.components.iter().any(|e| {
-            e.component.name == new.name
-                && e.component.version != new.version
-                && e.component.purl == new.purl
-        }) {
+        if !entry.origin.starts_with("sbom:")
+            && inventory.components.iter().any(|e| {
+                e.component.name == new.name
+                    && e.component.version != new.version
+                    && e.component.purl == new.purl
+            })
+        {
             inventory.conflicts.push(
                 format!(
                     "{} has multiple versions including {}",
@@ -172,9 +228,7 @@ fn merge(inventory: &mut Inventory, entry: Entry, scanner: bool) {
     }
     let old = &mut existing.component;
     if !scanner {
-        if existing.origin == "dpkg"
-            || existing.origin.starts_with("sbom:") && !entry.origin.starts_with("sbom:")
-        {
+        if existing.origin == "dpkg" && new.package.is_some() {
             existing.origin = entry.origin.clone();
             old.distribution = new.distribution;
         } else if old.distribution != new.distribution {
@@ -198,7 +252,7 @@ fn merge(inventory: &mut Inventory, entry: Entry, scanner: bool) {
         } else if right.is_some() && left != right {
             inventory.conflicts.push(
                 format!(
-                    "{} {} has conflicting {field} metadata from {} and {}",
+                    "{} {} has conflicting {field} metadata from {} ({left:?}) and {} ({right:?})",
                     old.name, old.version, existing.origin, entry.origin
                 )
                 .into(),
@@ -223,4 +277,37 @@ fn merge(inventory: &mut Inventory, entry: Entry, scanner: bool) {
     }
     union(&mut old.files, entry.component.files);
     union(&mut old.dependencies, entry.component.dependencies);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A vendor's package list can overlap the rootfs without changing which
+    /// Debian binaries ship in updates. PURLs disambiguate other ecosystems.
+    #[test]
+    fn embedded_and_multiarch() {
+        let mut inventory = Inventory::new(1, Default::default(), Default::default());
+        let add = |c, origin| Entry::new(c, origin, Default::default(), Default::default());
+        for arch in ["amd64", "armhf"] {
+            let mut c = Component::new("lib", "1");
+            c.architecture = Some(arch.into());
+            merge(&mut inventory, add(c, "dpkg"), false);
+        }
+        let mut embedded = Component::new("lib", "1");
+        embedded.architecture = Some("armhf".into());
+        embedded.distribution = Some(Distribution::Image);
+        embedded.purl = Some("pkg:deb/debian/lib@1?arch=armhf".into());
+        merge(&mut inventory, add(embedded, "sbom:vendor"), false);
+        let mut library = Component::new("lib", "1");
+        library.purl = Some("pkg:cargo/lib@1".into());
+        merge(&mut inventory, add(library, "syft"), true);
+        assert_eq!(inventory.components.len(), 3);
+        assert_eq!(
+            inventory.components[1].component.distribution,
+            Some(Distribution::Both)
+        );
+        assert_eq!(inventory.components[2].origin, "syft");
+        assert!(inventory.conflicts.is_empty());
+    }
 }

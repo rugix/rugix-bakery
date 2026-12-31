@@ -53,7 +53,6 @@ pub fn plan_evidence(
     inputs: &BTreeMap<Str, Artifact>,
     config: &SystemConfig,
     records: BTreeMap<PathBuf, Artifact>,
-    published: &BTreeMap<Str, Artifact>,
     pipeline: &mut BTreeMap<Str, Artifact>,
 ) -> BakeryResult<()> {
     let records = directory(records);
@@ -61,10 +60,7 @@ pub fn plan_evidence(
         ("rootfs".into(), inputs["rootfs"].clone()),
         ("records".into(), records),
     ]);
-    let parameters = BTreeMap::from([(
-        "bakery-components".into(),
-        ParameterValue::String(boot_components(config, planner, published).into()),
-    )]);
+    let parameters = BTreeMap::new();
     if let Some(licenses) = &config.licenses {
         let mut bindings = common.clone();
         bindings.insert("config".into(), Artifact::json(licenses)?);
@@ -98,7 +94,7 @@ pub fn plan_evidence(
 
 /// Follow actual output dependencies through expanded graph rules. This excludes
 /// unused branches and sees resolved parameters even inside project wrappers.
-fn boot_components(
+pub fn boot_components(
     config: &SystemConfig,
     planner: &Planner,
     published: &BTreeMap<Str, Artifact>,
@@ -129,8 +125,13 @@ fn boot_components(
                     continue;
                 };
                 pending.extend(run.inputs.values());
-                if !matches!(run.parameters.get("source"),Some(ParameterValue::String(value)) if value=="bakery")
-                {
+                if run.directory == core.join("rpi-u-boot") {
+                    names.insert("u-boot");
+                }
+                let Some(ParameterValue::String(source)) = run.parameters.get("source") else {
+                    continue;
+                };
+                if source != "bakery" {
                     continue;
                 }
                 if run.directory == core.join("systemd-boot") {
